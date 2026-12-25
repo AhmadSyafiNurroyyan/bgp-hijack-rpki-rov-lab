@@ -131,14 +131,32 @@ Evidence comes from the control plane (`vtysh` JSON), the forwarding plane (`sho
 
 ## Run it
 
-> 🚧 **Planned interface.** The `Makefile` and lab configs land with the implementation. Until then, the commands below describe the target, and the manual path is in [experiments.md](docs/experiments.md#e0-setup-and-deploy).
+**Prerequisites:** a Linux host with Docker and [Containerlab](https://containerlab.dev), Python 3 with `pytest` for the assertions, and Node.js with npm for the dashboard.
 
-**Prerequisites:** a Linux host with Docker and [Containerlab](https://containerlab.dev), plus Python 3 with `pytest` for the assertions.
+### Start the dashboard
+
+The dashboard uses the local API, which must run on the same host (or be reachable through local WSL2 port forwarding). Start the API in a Linux/WSL2 terminal with Docker and Containerlab available:
 
 ```bash
-git clone https://github.com/<user>/<repo>.git
-cd <repo>
+python -m pip install -r backend/requirements.txt
+PYTHONPATH=backend python -m lab_api.main
+```
 
+Then start the frontend from another terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open the local URL printed by Vite. The dashboard does not run host commands from the browser; lifecycle and experiment actions go through the local API. See [backend/README.md](backend/README.md) for API behavior and test instructions.
+
+### Run the lab
+
+From the repository root on the Linux/WSL2 host:
+
+```bash
 make up      # build the gateway image and deploy the topology
 make test    # run every scenario, then assert the expected results
 make down    # tear the lab down

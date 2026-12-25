@@ -1,13 +1,30 @@
 import {
   ControlStateSchema,
+  CliCatalogSchema,
   HistoryEnvelopeSchema,
   LabStatusSchema,
   OperationSchema,
   ResultEnvelopeSchema,
+  SessionSchema,
   TopologySchema,
   type Operation,
   type OperationRequest,
 } from '../types/api'
+
+let sessionId: string | null = null
+
+export function setApiSessionId(value: string | null) {
+  sessionId = value
+}
+
+function prepareSession() {
+  const storedSession = window.sessionStorage.getItem('lab-session-id')
+  const validStoredSession =
+    storedSession && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(storedSession)
+  const activeSession = validStoredSession ? storedSession : window.crypto.randomUUID()
+  if (!validStoredSession) window.sessionStorage.setItem('lab-session-id', activeSession)
+  sessionId = activeSession
+}
 
 export class ApiError extends Error {
   readonly status: number | undefined
@@ -28,10 +45,11 @@ async function requestJson(path: string, init?: RequestInit): Promise<unknown> {
         Accept: 'application/json',
         ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
         ...init?.headers,
+        ...(sessionId ? { 'X-Lab-Session': sessionId } : {}),
       },
     })
   } catch {
-    throw new ApiError('Backend belum terhubung. Jalankan API lokal di 127.0.0.1:8000.')
+    throw new ApiError('The local API is unavailable. Start it at 127.0.0.1:8000.')
   }
 
   const body: unknown = await response.json().catch(() => null)
@@ -39,13 +57,21 @@ async function requestJson(path: string, init?: RequestInit): Promise<unknown> {
     const detail =
       typeof body === 'object' && body !== null && 'detail' in body && typeof body.detail === 'string'
         ? body.detail
-        : `Permintaan gagal (HTTP ${response.status}).`
+        : `Request failed (HTTP ${response.status}).`
     throw new ApiError(detail, response.status)
   }
   return body
 }
 
 export const api = {
+  setSessionId: setApiSessionId,
+  prepareSession,
+  async createSession() {
+    const response = SessionSchema.parse(
+      await requestJson('/api/sessions', { method: 'POST', body: JSON.stringify({}) }),
+    )
+    return response.session_id
+  },
   async health() {
     const response = await requestJson('/api/health')
     if (
@@ -54,7 +80,7 @@ export const api = {
       !('available' in response) ||
       response.available !== true
     ) {
-      throw new ApiError('Backend mengirim respons health yang tidak valid.')
+      throw new ApiError('The backend returned an invalid health response.')
     }
   },
   async status() {
@@ -72,6 +98,9 @@ export const api = {
   async controlState() {
     return ControlStateSchema.parse(await requestJson('/api/lab/control-state'))
   },
+  async cliCommands(nodeId: string) {
+    return CliCatalogSchema.parse(await requestJson(`/api/cli/${encodeURIComponent(nodeId)}/commands`))
+  },
   async startOperation(payload: OperationRequest): Promise<Operation> {
     return OperationSchema.parse(
       await requestJson('/api/operations', {
@@ -86,7 +115,7 @@ export const api = {
   async activeOperation(): Promise<Operation | null> {
     const response = await requestJson('/api/operations/active')
     if (typeof response !== 'object' || response === null || !('operation' in response)) {
-      throw new ApiError('Backend mengirim status operasi yang tidak valid.')
+      throw new ApiError('The backend returned an invalid operation status.')
     }
     return response.operation === null ? null : OperationSchema.parse(response.operation)
   },

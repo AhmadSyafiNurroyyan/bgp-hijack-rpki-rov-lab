@@ -33,10 +33,13 @@ class SessionManager:
             parsed_id = self._parse_id(session_id)
             session_path = self.sessions_root / parsed_id
             now = utc_now()
+            if not session_path.exists():
+                self.cleanup_expired()
             metadata_path = session_path / "session.json"
             last_activity = self._last_activity(metadata_path, session_path)
             if last_activity is not None and now - last_activity >= SESSION_RETENTION:
                 shutil.rmtree(session_path)
+                self.cleanup_expired()
             self._write_activity(parsed_id, now)
             return session_path
 

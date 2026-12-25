@@ -13,6 +13,8 @@ The API supports lab lifecycle actions (`build`, `up`, `down`, `clean`), selecte
 
 The API accepts only enumerated action payloads. It never accepts a shell command, container name, or arbitrary process argument from a request. Containerlab operations require Docker and Containerlab in the Linux/WSL2 host environment. Runtime operation states are held in memory; experiment results and confirmed feature state are written under the ignored `results/` directory.
 
+The dashboard creates a UUID session per browser tab and sends it in the `X-Lab-Session` header. Results, control state, and operation lookups are scoped to that session; the latest 10 experiment results are retained, and inactive session data is cleaned up after 24 hours. Read-only CLI access uses a fixed node-and-command catalog; the API does not accept free-form commands.
+
 Run API unit tests from the repository root:
 
 ```bash

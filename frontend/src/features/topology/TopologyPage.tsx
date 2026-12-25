@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Background,
   BaseEdge,
@@ -14,16 +14,18 @@ import {
   type Node,
   type NodeProps,
 } from '@xyflow/react'
-import { Cable, CircleHelp, Router, Server, ShieldCheck, Smartphone } from 'lucide-react'
-import { useDashboard } from '../../app/DashboardContext'
-import { PageIntro } from '../../components/ui/PageIntro'
+import { CircleHelp, Router, Server, ShieldCheck, Smartphone } from 'lucide-react'
+import { useDashboard } from '../../app/useDashboard'
 import { Panel } from '../../components/ui/Panel'
 import { StateMessage } from '../../components/ui/StateMessage'
 import { StatusPill } from '../../components/ui/StatusPill'
-import type { LabStatus, Topology } from '../../types/api'
+import { api, ApiError } from '../../lib/api'
+import { ExperimentsPage } from '../experiments/ExperimentsPage'
+import type { CliCommand, LabStatus, Topology } from '../../types/api'
 import '@xyflow/react/dist/style.css'
 
 type LabNodeData = {
+  id: string
   label: string
   kind: string
   role: string
@@ -45,24 +47,24 @@ type LabFlowNode = Node<LabNodeData | GroupNodeData>
 type LabFlowEdge = Edge<{ linkType: 'ebgp' | 'rtr' | 'data'; liveStatus: string | null; label: string }>
 
 const GROUP_LAYOUT: Record<string, { x: number; y: number; width: number; height: number }> = {
-  AS65010: { x: 25, y: 80, width: 270, height: 245 },
-  AS65000: { x: 370, y: 30, width: 255, height: 205 },
-  AS65020: { x: 705, y: 80, width: 270, height: 245 },
-  AS65001: { x: 340, y: 360, width: 650, height: 300 },
-  support: { x: 1030, y: 65, width: 260, height: 205 },
+  AS65010: { x: 20, y: 20, width: 210, height: 220 },
+  AS65000: { x: 250, y: 20, width: 210, height: 190 },
+  AS65020: { x: 480, y: 20, width: 210, height: 220 },
+  AS65001: { x: 160, y: 280, width: 620, height: 280 },
+  support: { x: 710, y: 20, width: 210, height: 190 },
 }
 
 const NODE_LAYOUT: Record<string, { x: number; y: number }> = {
-  'router-origin': { x: 22, y: 62 },
-  'web-server-origin': { x: 22, y: 155 },
-  'router-isp': { x: 30, y: 72 },
-  'router-hijacker': { x: 22, y: 62 },
-  'decoy-target': { x: 22, y: 155 },
-  'router-validator': { x: 245, y: 45 },
-  'gateway-nat64-dns64': { x: 22, y: 170 },
-  'client-v6': { x: 245, y: 170 },
-  'client-dualstack': { x: 440, y: 170 },
-  'rpki-server': { x: 30, y: 75 },
+  'router-origin': { x: 10, y: 48 },
+  'web-server-origin': { x: 10, y: 142 },
+  'router-isp': { x: 10, y: 58 },
+  'router-hijacker': { x: 10, y: 48 },
+  'decoy-target': { x: 10, y: 142 },
+  'router-validator': { x: 10, y: 42 },
+  'gateway-nat64-dns64': { x: 10, y: 152 },
+  'client-v6': { x: 400, y: 42 },
+  'client-dualstack': { x: 400, y: 152 },
+  'rpki-server': { x: 10, y: 48 },
 }
 
 function stateByNode(status: LabStatus | null) {
@@ -70,11 +72,11 @@ function stateByNode(status: LabStatus | null) {
 }
 
 function KindIcon({ kind }: { kind: string }) {
-  if (kind === 'router') return <Router size={16} aria-hidden="true" />
-  if (kind === 'server' || kind === 'gateway') return <Server size={16} aria-hidden="true" />
-  if (kind === 'rpki') return <ShieldCheck size={16} aria-hidden="true" />
-  if (kind === 'client') return <Smartphone size={16} aria-hidden="true" />
-  return <CircleHelp size={16} aria-hidden="true" />
+  if (kind === 'router') return <Router size={19} aria-hidden="true" />
+  if (kind === 'server' || kind === 'gateway') return <Server size={19} aria-hidden="true" />
+  if (kind === 'rpki') return <ShieldCheck size={19} aria-hidden="true" />
+  if (kind === 'client') return <Smartphone size={19} aria-hidden="true" />
+  return <CircleHelp size={19} aria-hidden="true" />
 }
 
 function GroupNode({ data }: NodeProps<Node<GroupNodeData>>) {
@@ -102,9 +104,6 @@ function EntityNode({ data, selected }: NodeProps<Node<LabNodeData>>) {
         <strong>{data.label}</strong>
         <small>{data.asn ? `AS${data.asn} · ` : ''}{data.kind}</small>
       </span>
-      <span className="topology-node__state" aria-label={`Runtime: ${data.runtimeStatus}`}>
-        <StatusPill value={data.runtimeStatus} />
-      </span>
     </div>
   )
 }
@@ -124,9 +123,20 @@ function LinkEdge({
   const statusLabel = data?.liveStatus ? ` · ${data.liveStatus}` : ''
   return (
     <>
-      <BaseEdge id={id} path={path} style={{ stroke: type === 'ebgp' ? 'var(--link-ebgp)' : 'var(--edge-muted)', strokeWidth: type === 'ebgp' ? 2.5 : 1.5, strokeDasharray: type === 'rtr' ? '7 5' : undefined }} />
+      <BaseEdge
+        id={id}
+        path={path}
+        style={{
+          stroke: type === 'ebgp' ? 'var(--link-ebgp)' : 'var(--edge-muted)',
+          strokeWidth: type === 'ebgp' ? 2.5 : 1.7,
+          strokeDasharray: type === 'rtr' ? '7 5' : undefined,
+        }}
+      />
       <EdgeLabelRenderer>
-        <span className={`topology-edge-label topology-edge-label--${type}`} style={{ transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)` }}>
+        <span
+          className={`topology-edge-label topology-edge-label--${type}`}
+          style={{ transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)` }}
+        >
           {data?.label || type}{statusLabel}
         </span>
       </EdgeLabelRenderer>
@@ -159,7 +169,7 @@ function makeFlowData(topology: Topology, status: LabStatus | null) {
         id,
         type: 'group',
         position: { x: layout.x, y: layout.y },
-        data: { title: 'Supporting services', subtitle: 'Bukan AS', groupKind: 'support' },
+        data: { title: 'Supporting service', subtitle: 'Outside the AS groups', groupKind: 'support' },
         style: { width: layout.width, height: layout.height },
         draggable: false,
         selectable: false,
@@ -175,8 +185,8 @@ function makeFlowData(topology: Topology, status: LabStatus | null) {
     const position = NODE_LAYOUT[nodeId] || { x: 10, y: 10 }
     const parent = GROUP_LAYOUT[parentByNode.get(nodeId) || '']
     return {
-      x: position.x + (parent?.x || 0) + 90,
-      y: position.y + (parent?.y || 0) + 31.5,
+      x: position.x + (parent?.x || 0) + 95,
+      y: position.y + (parent?.y || 0) + 34,
     }
   }
   const nodes: LabFlowNode[] = topology.nodes.map((node) => ({
@@ -186,6 +196,7 @@ function makeFlowData(topology: Topology, status: LabStatus | null) {
     extent: 'parent',
     position: NODE_LAYOUT[node.id] || { x: 10, y: 10 },
     data: {
+      id: node.id,
       label: node.label,
       kind: node.kind,
       role: node.role,
@@ -232,64 +243,148 @@ function makeFlowData(topology: Topology, status: LabStatus | null) {
   return { nodes: [...parents, ...nodes], edges }
 }
 
-function DetailPanel({ node }: { node: LabNodeData | null }) {
+function NodeInspector({ node }: { node: LabNodeData | null }) {
+  const { backendConnected, operation, runOperation } = useDashboard()
+  const [catalogState, setCatalogState] = useState<{
+    nodeId: string
+    commands: CliCommand[] | null
+    error: string | null
+  } | null>(null)
+  const nodeOperation = operation?.action === 'cli' && operation.node_id === node?.id ? operation : null
+  const isBusy = operation?.status === 'queued' || operation?.status === 'running'
+  const nodeId = node?.id
+  const catalogMatchesNode = Boolean(nodeId && catalogState?.nodeId === nodeId)
+  const commands = catalogMatchesNode ? catalogState?.commands || null : null
+  const commandsLoading = Boolean(nodeId && !catalogMatchesNode)
+  const commandsError = catalogMatchesNode ? catalogState?.error || null : null
+
+  useEffect(() => {
+    let cancelled = false
+    if (!nodeId) return
+    api.cliCommands(nodeId).then(
+      (catalog) => {
+        if (!cancelled) setCatalogState({ nodeId, commands: catalog.commands, error: null })
+      },
+      (error: unknown) => {
+        if (!cancelled) {
+          setCatalogState({
+            nodeId,
+            commands: null,
+            error: error instanceof ApiError ? error.message : 'Could not load the read-only command catalog.',
+          })
+        }
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [nodeId])
+
   if (!node) {
-    return <StateMessage kind="empty" title="Pilih node di canvas" detail="Panel ini menampilkan hanya data yang berasal dari topology dan konfigurasi." compact />
+    return <StateMessage kind="empty" title="Select a node" detail="Choose a router or service on the canvas to inspect its details and read-only commands." compact />
   }
+
+  const canRunCommand = backendConnected && node.runtimeStatus === 'running' && !isBusy
   return (
     <div className="device-detail">
       <div className="device-detail__heading">
-        <div><span className="eyebrow">{node.kind.toUpperCase()}</span><h3>{node.label}</h3></div>
+        <div><span className="node-kind-label">{node.kind}</span><h3>{node.label}</h3></div>
         <StatusPill value={node.runtimeStatus} />
       </div>
       <p>{node.role}</p>
-      {node.asn !== null && <div className="detail-row"><span>Autonomous System</span><code>AS{node.asn}</code></div>}
-      {node.image && <div className="detail-row"><span>Image</span><code>{node.image}</code></div>}
+      {node.asn !== null && <div className="detail-row"><span>Autonomous system</span><code>AS{node.asn}</code></div>}
+      {node.image && <div className="detail-row"><span>Container image</span><code>{node.image}</code></div>}
       <div className="detail-section">
-        <h4>Interfaces dan alamat</h4>
+        <h4>Interfaces and addresses</h4>
         {node.addresses.length ? (
           <ul className="address-list">
             {node.addresses.map((item) => <li key={`${item.interface}-${item.address}`}><code>{item.interface}</code><code>{item.address}</code></li>)}
           </ul>
-        ) : <p className="source-note">Alamat tidak ditetapkan melalui exec di topology.</p>}
+        ) : <p className="source-note">No interface addresses are declared in the topology configuration.</p>}
       </div>
       <div className="detail-section">
-        <h4>Koneksi fisik</h4>
-        {node.connections.length ? <div className="connection-chips">{node.connections.map((item) => <span key={item}>{item}</span>)}</div> : <p className="source-note">Tidak ada koneksi yang tercatat.</p>}
+        <h4>Connections</h4>
+        {node.connections.length
+          ? <div className="connection-chips">{node.connections.map((item) => <span key={item}>{item}</span>)}</div>
+          : <p className="source-note">No connections are declared for this node.</p>}
       </div>
-      <p className="source-note">Data statis dari topology.clab.yml dan konfigurasi yang di-bind. Status runtime hanya berasal dari API.</p>
+      <div className="detail-section cli-section">
+        <h4>Read-only CLI</h4>
+        <p>Select a command to run it once on this node. Commands are fixed by the backend; free-form input is not accepted.</p>
+        {!backendConnected && <StateMessage kind="unavailable" title="Local API unavailable" detail="Start the backend to load and run commands." compact />}
+        {node.runtimeStatus !== 'running' && backendConnected && (
+          <p className="cli-disabled-reason">This node must be running before a command can run.</p>
+        )}
+        {commandsLoading && <StateMessage kind="loading" title="Loading commands" compact />}
+        {commandsError && <StateMessage kind="error" title="Could not load commands" detail={commandsError} compact />}
+        {commands && (
+          <div className="cli-command-list">
+            {commands.map((command) => (
+              <button
+                type="button"
+                className="cli-command"
+                key={command.id}
+                disabled={!canRunCommand}
+                onClick={() => void runOperation({ action: 'cli', node_id: node.id, command_id: command.id })}
+              >
+                <strong>{command.label}</strong>
+                <span>{command.description}</span>
+                <code>{command.display_command}</code>
+              </button>
+            ))}
+          </div>
+        )}
+        {nodeOperation && (
+          <div className="cli-output">
+            <div><strong>{nodeOperation.status === 'running' || nodeOperation.status === 'queued' ? 'Command running' : 'Command result'}</strong><StatusPill value={nodeOperation.status} /></div>
+            {nodeOperation.error && <StateMessage kind="error" title="Command failed" detail={nodeOperation.error} compact />}
+            {nodeOperation.output
+              ? <pre className="terminal-output" aria-label="Read-only command output">{nodeOperation.output}</pre>
+              : nodeOperation.status === 'succeeded'
+                ? <p className="source-note">The command completed without output.</p>
+                : null}
+          </div>
+        )}
+      </div>
     </div>
   )
 }
 
-export function TopologyPage() {
-  const { topology, status } = useDashboard()
+export function LabExperimentsPage() {
+  const { topology, status, operation } = useDashboard()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const flow = useMemo(
     () => topology.value ? makeFlowData(topology.value, status.value) : { nodes: [], edges: [] },
     [topology.value, status.value],
   )
-  const selectedNode = flow.nodes.find((node) => node.id === selectedId)
-  const detail = selectedNode?.type === 'entity' ? selectedNode.data as LabNodeData : null
+  const nodeStates = stateByNode(status.value)
+  const selectedTopologyNode = topology.value?.nodes.find((node) => node.id === selectedId)
+  const selectedNode: LabNodeData | null = selectedTopologyNode
+    ? {
+        ...selectedTopologyNode,
+        runtimeStatus: nodeStates.get(selectedTopologyNode.id) || 'unavailable',
+      }
+    : null
+  const activeScenario = operation?.action === 'scenario' && (operation.status === 'queued' || operation.status === 'running')
 
   return (
-    <div className="page-stack">
-      <PageIntro title="Topology" description="Pilih node untuk menjelajahi konfigurasi dan koneksi lab." />
+    <div className="page-stack lab-experiments-page">
+      <header className="page-intro"><h1>Lab Experiments</h1></header>
       {topology.error ? (
-        <StateMessage kind="unavailable" title="Topologi tidak dapat dimuat" detail={topology.error} />
+        <StateMessage kind="unavailable" title="Topology unavailable" detail={topology.error} />
       ) : !topology.value ? (
-        <StateMessage kind="loading" title="Memuat konfigurasi topologi" />
+        <StateMessage kind="loading" title="Loading topology" />
       ) : (
         <>
-          <div className="topology-legend" aria-label="Legenda koneksi">
-            <span><i className="legend-line legend-line--ebgp" />eBGP · empat sesi</span>
-            <span><i className="legend-line legend-line--rtr" />RTR · Routinator ke router-validator</span>
-            <span><i className="legend-line legend-line--data" />Link data</span>
-            <span className="topology-legend__source">Sumber: {topology.value.source}</span>
-          </div>
-          {status.error && <StateMessage kind="unavailable" compact title="Status runtime tidak tersedia" detail="Koneksi dan node tetap ditampilkan dari konfigurasi statis." />}
+          {status.error && <StateMessage kind="unavailable" title="Live status unavailable" detail="The network map comes from the repository topology. Node and BGP status require the local runtime." compact />}
           <div className="topology-layout">
-            <Panel title="Network canvas" eyebrow={`${topology.value.nodes.length} NODE · ${topology.value.groups.length} AS`} className="topology-canvas-panel">
+            <Panel title="Network topology" className={`topology-canvas-panel${activeScenario ? ' topology-canvas-panel--active' : ''}`}>
+              {activeScenario && (
+                <div className="canvas-operation" role="status" aria-live="polite">
+                  <StatusPill value={operation.status} />
+                  <span>{operation.scenario_id} is running · preparing the lab and collecting evidence</span>
+                </div>
+              )}
               <div className="topology-canvas" aria-label="Interactive network topology">
                 <ReactFlow
                   nodes={flow.nodes}
@@ -298,9 +393,9 @@ export function TopologyPage() {
                   edgeTypes={edgeTypes}
                   onNodeClick={(_event, node) => setSelectedId(node.type === 'entity' ? node.id : null)}
                   fitView
-                  fitViewOptions={{ padding: 0.14, maxZoom: 1.1 }}
+                  fitViewOptions={{ padding: 0.14, maxZoom: 0.9 }}
                   minZoom={0.3}
-                  maxZoom={1.6}
+                  maxZoom={1.4}
                   nodesDraggable={false}
                   nodesConnectable={false}
                   elementsSelectable
@@ -316,12 +411,19 @@ export function TopologyPage() {
                   />
                 </ReactFlow>
               </div>
+              <label className="topology-mobile-node-picker">
+                <span>Choose a node</span>
+                <select value={selectedId || ''} onChange={(event) => setSelectedId(event.target.value || null)}>
+                  <option value="">Select a node</option>
+                  {topology.value.nodes.map((node) => <option key={node.id} value={node.id}>{node.label}</option>)}
+                </select>
+              </label>
             </Panel>
-            <Panel title="Node details" eyebrow="DEVICE EXPLORER" className="topology-detail-panel">
-              <DetailPanel node={detail} />
+            <Panel title="Node details">
+              <NodeInspector node={selectedNode} />
             </Panel>
           </div>
-          <p className="footnote"><Cable size={14} aria-hidden="true" /> RTR bukan sesi BGP. Routinator memberikan VRP; router-validator yang menerapkan policy ROV.</p>
+          <ExperimentsPage />
         </>
       )}
     </div>

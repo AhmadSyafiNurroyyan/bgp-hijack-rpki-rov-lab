@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AlertTriangle, Box, CircleStop, Play, Trash2 } from 'lucide-react'
-import { useDashboard } from '../../app/DashboardContext'
+import { useDashboard } from '../../app/useDashboard'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { PageIntro } from '../../components/ui/PageIntro'
 import { Panel } from '../../components/ui/Panel'
@@ -16,10 +16,10 @@ type Confirmation = {
 }
 
 const COMPONENTS = [
-  { key: 'rov', title: 'Kebijakan ROV', detail: 'Menukar route-map inbound FRR untuk menerima atau menolak route RPKI-invalid.' },
-  { key: 'hijack', title: 'Pengumuman hijack', detail: 'Mengaktifkan atau menarik pengumuman 203.0.113.0/25 dari router-hijacker.' },
-  { key: 'dns64', title: 'DNS64', detail: 'Mengubah module-config Unbound lalu menjalankan ulang resolver.' },
-  { key: 'nat64', title: 'NAT64', detail: 'Menghentikan atau menjalankan Tayga; interface TUN tetap ada saat Tayga berhenti.' },
+  { key: 'rov', title: 'ROV policy', detail: 'Update the inbound FRR route map to accept or reject RPKI-invalid routes.' },
+  { key: 'hijack', title: 'Hijack announcement', detail: 'Announce or withdraw 203.0.113.0/25 from router-hijacker.' },
+  { key: 'dns64', title: 'DNS64', detail: 'Update the Unbound module configuration and restart the resolver.' },
+  { key: 'nat64', title: 'NAT64', detail: 'Stop or start Tayga. Its TUN interface remains when Tayga is stopped.' },
 ] as const
 
 export function LabControlPage() {
@@ -42,61 +42,57 @@ export function LabControlPage() {
     <div className="page-stack">
       <PageIntro
         title="Lab Control"
-        description="Kelola lifecycle Containerlab dan ubah kondisi eksperimen tanpa mengetik command."
       />
 
       <div className="control-state-bar">
         <div>
-          <span className="eyebrow">STATUS HOST</span>
           <div className="control-state-bar__main">
             <StatusPill value={status.value?.state || 'unavailable'} />
-            <span>{status.value ? `${status.value.nodes.filter((node) => node.state === 'running').length}/${status.value.nodes.length} container berjalan` : 'Runtime belum terbaca'}</span>
+            <span>{status.value ? `${status.value.nodes.filter((node) => node.state === 'running').length} of ${status.value.nodes.length} containers running` : 'Runtime status unavailable'}</span>
           </div>
         </div>
         {isBusy ? (
           <div className="operation-inline"><StatusPill value={operation.status} /><span>{operation.action}{operation.scenario_id ? ` · ${operation.scenario_id}` : ''}</span></div>
-        ) : (
-          <p className="source-note">Aksi dijalankan backend lokal yang terhubung ke Docker/Containerlab.</p>
-        )}
+        ) : null}
       </div>
 
       {!backendConnected && (
         <StateMessage
           kind="unavailable"
-          title="Kontrol menunggu backend lokal"
-          detail="Jalankan service API pada host Linux/WSL2 yang memiliki Docker dan Containerlab. Semua tombol operasi dinonaktifkan sampai API tersedia."
+          title="Local API unavailable"
+          detail="Start the API on a Linux or WSL2 host with Docker and Containerlab. Operation controls remain disabled until the API responds."
         />
       )}
       {status.error && backendConnected && (
-        <StateMessage kind="error" title="Status lab gagal dibaca" detail={status.error} />
+        <StateMessage kind="error" title="Could not read lab status" detail={status.error} />
       )}
 
-      <Panel title="Lifecycle lab" eyebrow="BUILD · DEPLOY · TEARDOWN">
+      <Panel title="Lab lifecycle">
         <div className="lifecycle-actions">
           <article className="action-row">
             <span className="action-row__icon"><Box size={18} aria-hidden="true" /></span>
-            <div><h3>Build image</h3><p>Menjalankan <code>make build</code> untuk membuat image lab-tools.</p></div>
+            <div><h3>Build image</h3><p>Run <code>make build</code> to create the lab-tools image.</p></div>
             <button type="button" className="button button--primary" disabled={!canRunLifecycle} onClick={() => void submit({ action: 'build' })}>
               <Box size={16} aria-hidden="true" /> Build
             </button>
           </article>
           <article className="action-row">
             <span className="action-row__icon"><Play size={18} aria-hidden="true" /></span>
-            <div><h3>Deploy lab</h3><p>Menjalankan <code>make up</code>: build image, lalu deploy topology.</p></div>
+            <div><h3>Deploy lab</h3><p>Run <code>make up</code> to build the image and deploy the topology.</p></div>
             <button type="button" className="button button--primary" disabled={!canRunLifecycle || labRunning} onClick={() => void submit({ action: 'up' })}>
               <Play size={16} aria-hidden="true" /> Up
             </button>
           </article>
           <article className="action-row">
             <span className="action-row__icon action-row__icon--danger"><CircleStop size={18} aria-hidden="true" /></span>
-            <div><h3>Destroy lab</h3><p>Menghentikan topology dan menghapus resource Containerlab yang dibuat.</p></div>
+            <div><h3>Destroy lab</h3><p>Stop the topology and remove the Containerlab resources it created.</p></div>
             <button
               type="button"
               className="button button--danger-outline"
               disabled={!canRunLifecycle || !labExists}
               onClick={() => setConfirmation({
                 title: 'Destroy lab?',
-                description: 'Containerlab akan menghentikan node dan menghapus resource topology. Hasil eksperimen yang tersimpan tidak dihapus.',
+                description: 'Containerlab will stop the nodes and remove the topology resources. Saved experiment results are not deleted.',
                 confirmLabel: 'Destroy lab',
                 action: { action: 'down' },
               })}
@@ -104,14 +100,14 @@ export function LabControlPage() {
           </article>
           <article className="action-row">
             <span className="action-row__icon"><Trash2 size={18} aria-hidden="true" /></span>
-            <div><h3>Clean local output</h3><p>Menghapus <code>results/history</code>, cache pytest, dan <code>__pycache__</code>; mempertahankan <code>results/latest.json</code>.</p></div>
+            <div><h3>Clean local output</h3><p>Remove <code>results/history</code>, the pytest cache, and <code>__pycache__</code>. Keep <code>results/latest.json</code>.</p></div>
             <button
               type="button"
               className="button button--quiet"
               disabled={!canRunLifecycle}
               onClick={() => setConfirmation({
                 title: 'Clean local output?',
-                description: 'Aksi ini menghapus results/history, .pytest_cache, dan direktori __pycache__. File results/latest.json dipertahankan. Container lab tidak dihentikan.',
+                description: 'This removes results/history, .pytest_cache, and __pycache__ directories. results/latest.json is kept, and running lab containers are not stopped.',
                 confirmLabel: 'Clean output',
                 action: { action: 'clean' },
               })}
@@ -121,13 +117,13 @@ export function LabControlPage() {
       </Panel>
 
       <div className="control-grid">
-        <Panel title="Kondisi eksperimen" eyebrow="STATE CONTROL">
+        <Panel title="Experiment state">
           {!labRunning && (
             <StateMessage
               kind="unavailable"
               compact
-              title="Lab harus berjalan untuk mengubah state"
-              detail="Deploy lab terlebih dahulu. Kondisi hanya tercatat setelah operasi dikonfirmasi backend."
+              title="Lab must be running to change experiment state"
+              detail="Deploy the lab first. A state change is shown only after the backend confirms the operation."
             />
           )}
           <div className="feature-toggle-list">
@@ -160,15 +156,14 @@ export function LabControlPage() {
               )
             })}
           </div>
-          <p className="footnote"><AlertTriangle size={14} aria-hidden="true" /> ROV adalah policy FRR. Routinator tetap berjalan kecuali diubah terpisah di bawah.</p>
-          <p className="source-note">{controlState.value?.state ? `State terakhir dikonfirmasi: ${controlState.value.state.updated_at || 'waktu tidak tersedia'} · ${controlState.value.state.source}` : 'State kontrol belum tercatat oleh API; tidak diasumsikan On atau Off.'}</p>
+          <p className="footnote"><AlertTriangle size={14} aria-hidden="true" /> ROV is an FRR policy. Routinator availability is controlled separately.</p>
         </Panel>
 
-        <Panel title="Service Routinator" eyebrow="RTR SERVICE">
+        <Panel title="Routinator service">
           <div className="service-control">
             <div>
               <h3>rpki-server</h3>
-              <p>Service Routinator menyediakan VRP melalui koneksi RTR; router-validator yang menerapkan policy ROV.</p>
+              <p>Routinator provides VRPs over RTR. The router-validator applies the ROV policy.</p>
               <StatusPill value={routinatorState || 'unavailable'} />
             </div>
             <div className="service-control__actions">
@@ -186,23 +181,22 @@ export function LabControlPage() {
               >Start service</button>
             </div>
           </div>
-          <p className="source-note">Mematikan Routinator bukan sama dengan menonaktifkan route-map ROV. Skenario ROV on membutuhkan RTR dan VRP yang tersedia.</p>
         </Panel>
       </div>
 
-      <Panel title="Operasi terakhir" eyebrow="OUTPUT BACKEND">
+      <Panel title="Latest operation">
         {operation ? (
           <div className="operation-detail">
             <div className="operation-detail__header">
               <div><strong>{operation.action}{operation.scenario_id ? ` · ${operation.scenario_id}` : ''}</strong><span>{operation.id}</span></div>
               <StatusPill value={operation.status} />
             </div>
-            {operation.error && <StateMessage kind="error" compact title="Operasi gagal" detail={operation.error} />}
-            {operation.output ? <pre className="terminal-output">{operation.output}</pre> : <p className="source-note">Backend belum memberikan output.</p>}
+            {operation.error && <StateMessage kind="error" compact title="Operation failed" detail={operation.error} />}
+            {operation.output ? <pre className="terminal-output">{operation.output}</pre> : operation.status === 'succeeded' ? <p className="operation-empty-output">This operation returned no output.</p> : null}
             {operation.exit_code !== null && <p className="source-note">Exit code: <code>{operation.exit_code}</code></p>}
           </div>
         ) : (
-          <StateMessage kind="empty" title="Belum ada operasi yang dijalankan" detail="Output akan tampil setelah backend menerima aksi." compact />
+          <StateMessage kind="empty" title="No operations yet" detail="Operation output appears here after the backend accepts an action." compact />
         )}
       </Panel>
 

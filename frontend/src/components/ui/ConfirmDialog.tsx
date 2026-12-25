@@ -34,9 +34,9 @@ export function ConfirmDialog({
         <h2 id="confirm-title">{title}</h2>
         <p id="confirm-description">{description}</p>
         <div className="dialog-actions">
-          <button type="button" className="button button--quiet" onClick={onCancel} disabled={busy}>Batal</button>
+          <button type="button" className="button button--quiet" onClick={onCancel} disabled={busy}>Cancel</button>
           <button ref={confirmRef} type="button" className="button button--danger" onClick={onConfirm} disabled={busy}>
-            {busy ? 'Memproses…' : confirmLabel}
+            {busy ? 'Working…' : confirmLabel}
           </button>
         </div>
       </section>

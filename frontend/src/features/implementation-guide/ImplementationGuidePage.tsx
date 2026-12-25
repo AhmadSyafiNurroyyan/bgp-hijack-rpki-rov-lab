@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookOpenText, Check, Copy, Search } from 'lucide-react'
+import { Check, Copy, Search } from 'lucide-react'
 import { PageIntro } from '../../components/ui/PageIntro'
 import { Panel } from '../../components/ui/Panel'
 import { StateMessage } from '../../components/ui/StateMessage'
@@ -22,7 +22,7 @@ export function ImplementationGuidePage() {
       window.setTimeout(() => setCopied(false), 1800)
     } catch {
       setCopied(false)
-      setCopyError('Clipboard tidak tersedia. Pilih teks snippet dan salin secara manual.')
+      setCopyError('Clipboard access is unavailable. Select and copy the snippet manually.')
     }
   }
 
@@ -30,17 +30,15 @@ export function ImplementationGuidePage() {
     <div className="page-stack">
       <PageIntro
         title="Implementation Guide"
-        description="Pelajari dan reproduksi desain lab dari dokumentasi repository, dengan batasan yang jelas."
-        action={<span className="mode-label"><BookOpenText size={15} aria-hidden="true" /> Sumber repository</span>}
       />
       <div className="guide-layout">
-        <Panel title="Topik" eyebrow="DOKUMENTASI">
+        <Panel title="Topics">
           <label className="guide-search">
             <Search size={16} aria-hidden="true" />
-            <span className="sr-only">Cari topik panduan</span>
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cari topik…" />
+            <span className="sr-only">Search guide topics</span>
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search topics…" />
           </label>
-          <nav className="guide-nav" aria-label="Topik Implementation Guide">
+          <nav className="guide-nav" aria-label="Implementation Guide topics">
             {filtered.map((section) => (
               <button
                 type="button"
@@ -51,35 +49,35 @@ export function ImplementationGuidePage() {
                 <span>{section.title}</span><small>{section.source.split(' · ')[0]}</small>
               </button>
             ))}
-            {!filtered.length && <StateMessage kind="empty" compact title="Tidak ada topik yang cocok" />}
+            {!filtered.length && <StateMessage kind="empty" compact title="No matching topics" />}
           </nav>
         </Panel>
 
         <article className="guide-content">
-          <Panel title={selected.title} eyebrow="PANDUAN IMPLEMENTASI">
+          <Panel title={selected.title}>
             <p className="guide-summary">{selected.summary}</p>
             <div className="guide-body">
               {selected.body.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
             </div>
-            <p className="source-note">Sumber: <code>{selected.source}</code></p>
+            <p className="guide-source">Source: <code>{selected.source}</code></p>
             {selected.code && (
               <div className="guide-code">
                 <div className="guide-code__header">
                   <span>{selected.codeSource}</span>
                   <button type="button" className="button button--quiet button--small" onClick={() => void copySnippet()}>
                     {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                    {copied ? 'Tersalin' : 'Salin snippet'}
+                    {copied ? 'Copied' : 'Copy snippet'}
                   </button>
                 </div>
                 <pre><code>{selected.code}</code></pre>
                 {copyError && <p className="copy-error" role="alert">{copyError}</p>}
               </div>
             )}
-            {selected.caveat && <div className="guide-caveat"><strong>Batasan / catatan</strong><p>{selected.caveat}</p></div>}
+            {selected.caveat && <div className="guide-caveat"><strong>Scope and caveats</strong><p>{selected.caveat}</p></div>}
           </Panel>
           <div className="guide-disclaimer">
-            <strong>Lab edukasi terisolasi</strong>
-            <span>Konfigurasi dan alamat di repository adalah untuk simulasi ini. Jangan menerapkannya langsung ke jaringan produksi.</span>
+            <strong>Isolated learning environment</strong>
+            <span>Repository configurations and address ranges belong to this simulation. Do not apply them directly to a production network.</span>
           </div>
         </article>
       </div>
