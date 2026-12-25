@@ -1,8 +1,16 @@
 #!/usr/bin/env python3
 """Runs the full experiment suite or one selected lab scenario."""
-import argparse, json, os, subprocess, sys, time, datetime, pathlib
+import argparse, json, os, subprocess, sys, time, datetime, pathlib, uuid
 MODE = os.environ.get("EXEC_MODE", "docker"); LAB = os.environ.get("LAB", "bgp-rov-lab")
-RES = pathlib.Path("results"); RES.mkdir(exist_ok=True)
+SESSION_ID = os.environ.get("LAB_SESSION_ID")
+if SESSION_ID:
+    try:
+        SESSION_ID = str(uuid.UUID(SESSION_ID))
+    except ValueError as exc:
+        raise ValueError("LAB_SESSION_ID must be a UUID") from exc
+RES = pathlib.Path("results") / "sessions" / SESSION_ID if SESSION_ID else pathlib.Path("results")
+RES.mkdir(parents=True, exist_ok=True)
+MAX_SESSION_RUNS = 10
 SCENARIOS = {
     "S0": {"name":"baseline","rov":False,"hijack":False,"dns64":True,"nat64":True,"expected":"origin","delay":3,"ipv6":False},
     "S1": {"name":"hijack_rov_off","rov":False,"hijack":True,"dns64":True,"nat64":True,"expected":"decoy","delay":5,"ipv6":False},
@@ -58,8 +66,13 @@ def save_lab_state(components, operation):
     return previous
 
 def write_selected_result(out):
-    (RES / "history").mkdir(exist_ok=True)
-    (RES / "history" / f"{out['run_id']}.json").write_text(json.dumps(out, indent=2))
+    history = RES / "history"
+    history.mkdir(exist_ok=True)
+    (history / f"{out['run_id']}.json").write_text(json.dumps(out, indent=2))
+    if SESSION_ID:
+        files = sorted(history.glob("*.json"), key=lambda path: path.stat().st_mtime_ns, reverse=True)
+        for path in files[MAX_SESSION_RUNS:]:
+            path.unlink()
 
 def set_feature(feature, on):
     if feature == "rov":

@@ -26,10 +26,86 @@ ACTION_TIMEOUTS = {
     "reset": 300,
     "routinator-start": 60,
     "routinator-stop": 60,
+    "cli": 12,
 }
 SCENARIO_IDS = {"S0", "S1", "S2", "S3a", "S3b", "S3c", "S4a", "S4b"}
 FEATURES = {"rov", "hijack", "dns64", "nat64"}
 MAX_OUTPUT_CHARS = 20000
+NODE_IDS = {
+    "router-isp",
+    "router-origin",
+    "router-hijacker",
+    "router-validator",
+    "web-server-origin",
+    "decoy-target",
+    "gateway-nat64-dns64",
+    "client-v6",
+    "client-dualstack",
+    "rpki-server",
+}
+CLI_CATALOG = {
+    node_id: {
+        "ipv4-addresses": {
+            "label": "Show IPv4 and IPv6 addresses",
+            "description": "List interface addresses assigned to this node.",
+            "display_command": "ip address show",
+            "executable": ("ip", "address", "show"),
+        },
+        "routes": {
+            "label": "Show routes",
+            "description": "List the node's current kernel routing table.",
+            "display_command": "ip route show",
+            "executable": ("ip", "route", "show"),
+        },
+    }
+    for node_id in NODE_IDS - {"router-isp", "router-origin", "router-hijacker", "router-validator", "rpki-server"}
+}
+for router_id in ("router-isp", "router-origin", "router-hijacker", "router-validator"):
+    CLI_CATALOG[router_id] = {
+        "version": {
+            "label": "Show FRRouting version",
+            "description": "Display the FRRouting version and build information.",
+            "display_command": 'vtysh -c "show version"',
+            "executable": ("vtysh", "-c", "show version"),
+        },
+        "bgp-summary": {
+            "label": "Show BGP summary",
+            "description": "Inspect BGP peers and their current session states.",
+            "display_command": 'vtysh -c "show bgp summary"',
+            "executable": ("vtysh", "-c", "show bgp summary"),
+        },
+        "ipv4-routes": {
+            "label": "Show IPv4 routes",
+            "description": "Inspect IPv4 routes installed in the router's RIB.",
+            "display_command": 'vtysh -c "show ip route"',
+            "executable": ("vtysh", "-c", "show ip route"),
+        },
+    }
+    if router_id == "router-validator":
+        CLI_CATALOG[router_id]["rpki-cache"] = {
+            "label": "Show RTR cache connections",
+            "description": "Inspect the validator's connections to RPKI caches.",
+            "display_command": 'vtysh -c "show rpki cache-connection"',
+            "executable": ("vtysh", "-c", "show rpki cache-connection"),
+        }
+CLI_CATALOG["rpki-server"] = {
+    "version": {
+        "label": "Show Routinator version",
+        "description": "Display the Routinator version installed on this service node.",
+        "display_command": "routinator --version",
+        "executable": ("routinator", "--version"),
+    }
+}
+
+
+def cli_commands(node_id: str) -> list[dict[str, str]]:
+    commands = CLI_CATALOG.get(node_id)
+    if commands is None:
+        raise ValueError("Unsupported lab node")
+    return [
+        {"id": command_id, **{key: str(value) for key, value in details.items() if key != "executable"}}
+        for command_id, details in commands.items()
+    ]
 
 
 def utc_now() -> str:
@@ -49,10 +125,18 @@ class OperationManager:
         self._operations: dict[str, dict[str, Any]] = {}
         self._active_id: str | None = None
 
-    def _execute(self, command: tuple[str, ...], cwd: Path, timeout: int) -> subprocess.CompletedProcess:
+    def _execute(
+        self,
+        command: tuple[str, ...],
+        cwd: Path,
+        timeout: int,
+        session_id: str | None = None,
+    ) -> subprocess.CompletedProcess:
         environment = os.environ.copy()
         environment["LAB"] = self.lab_name
         environment["EXEC_MODE"] = "docker"
+        if session_id:
+            environment["LAB_SESSION_ID"] = session_id
         return subprocess.run(
             list(command),
             cwd=cwd,
@@ -70,6 +154,9 @@ class OperationManager:
         scenario_id: str | None = None,
         feature: str | None = None,
         enabled: bool | None = None,
+        session_id: str | None = None,
+        node_id: str | None = None,
+        command_id: str | None = None,
     ) -> dict[str, Any]:
         if action in ACTION_COMMANDS:
             commands = ACTION_COMMANDS[action]
@@ -97,6 +184,18 @@ class OperationManager:
                     "on" if enabled else "off",
                 )
             ]
+        elif action == "cli":
+            if node_id not in CLI_CATALOG or command_id not in CLI_CATALOG[node_id]:
+                raise ValueError("A supported node and read-only command are required")
+            command_details = CLI_CATALOG[node_id][command_id]
+            commands = [
+                (
+                    "docker",
+                    "exec",
+                    f"clab-{self.lab_name}-{node_id}",
+                    *command_details["executable"],
+                )
+            ]
         elif action == "reset":
             commands = [(sys.executable, "scripts/run_experiments.py", "--reset")]
         else:
@@ -116,6 +215,9 @@ class OperationManager:
             "exit_code": None,
             "output": "",
             "error": None,
+            "node_id": node_id,
+            "command_id": command_id,
+            "session_id": session_id,
         }
         with self._lock:
             if self._active_id is not None:
@@ -127,14 +229,20 @@ class OperationManager:
 
         thread = threading.Thread(
             target=self._run,
-            args=(operation_id, action, commands),
+            args=(operation_id, action, commands, session_id),
             daemon=True,
             name=f"lab-operation-{action}",
         )
         thread.start()
-        return self.get(operation_id)
+        return self.get(operation_id, session_id)
 
-    def _run(self, operation_id: str, action: str, commands: list[tuple[str, ...]]) -> None:
+    def _run(
+        self,
+        operation_id: str,
+        action: str,
+        commands: list[tuple[str, ...]],
+        session_id: str | None = None,
+    ) -> None:
         timeout = ACTION_TIMEOUTS[action]
         output: list[str] = []
         with self._lock:
@@ -143,10 +251,16 @@ class OperationManager:
 
         try:
             for command in commands:
-                result = self.executor(command, self.project_root, timeout)
+                result = self.executor(command, self.project_root, timeout, session_id)
                 combined = (result.stdout or "") + (result.stderr or "")
                 if combined:
-                    output.append(f"$ {' '.join(command)}\n{combined.rstrip()}")
+                    display_command = " ".join(command)
+                    if action == "cli":
+                        operation = self._operations[operation_id]
+                        node_id = operation["node_id"]
+                        command_id = operation["command_id"]
+                        display_command = CLI_CATALOG[node_id][command_id]["display_command"]
+                    output.append(f"$ {display_command}\n{combined.rstrip()}")
                 if result.returncode != 0:
                     with self._lock:
                         operation = self._operations[operation_id]
@@ -186,16 +300,18 @@ class OperationManager:
                 operation["output"] = rendered
                 operation["finished_at"] = utc_now()
 
-    def get(self, operation_id: str) -> dict[str, Any] | None:
+    def get(self, operation_id: str, session_id: str | None = None) -> dict[str, Any] | None:
         with self._lock:
             operation = self._operations.get(operation_id)
+            if operation and operation.get("session_id") != session_id:
+                return None
             return dict(operation) if operation else None
 
-    def active(self) -> dict[str, Any] | None:
+    def active(self, session_id: str | None = None) -> dict[str, Any] | None:
         with self._lock:
             if self._active_id is None:
                 return None
             operation = self._operations[self._active_id]
-            if operation["status"] not in ("queued", "running"):
+            if operation["status"] not in ("queued", "running") or operation.get("session_id") != session_id:
                 return None
             return dict(operation)
