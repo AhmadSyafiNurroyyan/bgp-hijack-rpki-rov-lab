@@ -8,7 +8,7 @@ from typing import Literal
 import yaml
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from .operations import OperationConflict, OperationManager
 from .runtime import get_lab_status
@@ -26,7 +26,32 @@ ALLOWED_ORIGINS = {
 
 class ActionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["build", "up", "down", "clean", "routinator-start", "routinator-stop"]
+    action: Literal[
+        "build",
+        "up",
+        "down",
+        "clean",
+        "routinator-start",
+        "routinator-stop",
+        "scenario",
+        "toggle",
+        "reset",
+    ]
+    scenario_id: Literal["S0", "S1", "S2", "S3a", "S3b", "S3c", "S4a", "S4b"] | None = None
+    feature: Literal["rov", "hijack", "dns64", "nat64"] | None = None
+    enabled: bool | None = None
+
+    @model_validator(mode="after")
+    def validate_action_parameters(self):
+        if self.action == "scenario":
+            if self.scenario_id is None or self.feature is not None or self.enabled is not None:
+                raise ValueError("A scenario action requires only a supported scenario_id")
+        elif self.action == "toggle":
+            if self.feature is None or self.enabled is None or self.scenario_id is not None:
+                raise ValueError("A toggle action requires only a supported feature and enabled value")
+        elif self.scenario_id is not None or self.feature is not None or self.enabled is not None:
+            raise ValueError("This action does not accept scenario or feature parameters")
+        return self
 
 
 def _lab_name() -> str:
@@ -78,15 +103,19 @@ def create_app(manager: OperationManager | None = None) -> FastAPI:
     @app.get("/api/results/latest")
     def latest_result():
         path = PROJECT_ROOT / "results" / "latest.json"
-        if not path.is_file():
+        history_directory = PROJECT_ROOT / "results" / "history"
+        history_files = sorted(history_directory.glob("*.json"), reverse=True) if history_directory.is_dir() else []
+        latest_history = history_files[0] if history_files else None
+        selected_path = latest_history if latest_history is not None else path
+        if not selected_path.is_file():
             return {"available": False, "result": None, "error": "No experiment results are available yet"}
         try:
-            with path.open(encoding="utf-8") as file:
+            with selected_path.open(encoding="utf-8") as file:
                 result = json.load(file)
         except (OSError, json.JSONDecodeError) as exc:
-            raise HTTPException(status_code=500, detail=f"Latest result file is invalid: {exc}") from exc
+            raise HTTPException(status_code=500, detail=f"Latest result file {selected_path.name} is invalid: {exc}") from exc
         if not isinstance(result, dict) or not isinstance(result.get("scenarios"), list):
-            raise HTTPException(status_code=500, detail="Latest result file does not match the experiment result format")
+            raise HTTPException(status_code=500, detail=f"Latest result file {selected_path.name} has an invalid format")
         return {"available": True, "result": result, "error": None}
 
     @app.get("/api/results/history")
@@ -106,10 +135,33 @@ def create_app(manager: OperationManager | None = None) -> FastAPI:
             runs.append(result)
         return {"available": bool(runs), "runs": runs, "error": None if runs else "No experiment history is available yet"}
 
+    @app.get("/api/lab/control-state")
+    def control_state():
+        path = PROJECT_ROOT / "results" / "lab-state.json"
+        if not path.is_file():
+            return {
+                "available": False,
+                "state": None,
+                "error": "No confirmed dashboard operation has recorded a lab state yet",
+            }
+        try:
+            with path.open(encoding="utf-8") as file:
+                state = json.load(file)
+        except (OSError, json.JSONDecodeError) as exc:
+            raise HTTPException(status_code=500, detail=f"Lab state file is invalid: {exc}") from exc
+        if not isinstance(state, dict) or not isinstance(state.get("components"), dict):
+            raise HTTPException(status_code=500, detail="Lab state file does not match the control-state format")
+        return {"available": True, "state": state, "error": None}
+
     @app.post("/api/operations", status_code=status.HTTP_202_ACCEPTED)
     def start_operation(request: ActionRequest):
         try:
-            return app.state.operation_manager.submit(request.action)
+            return app.state.operation_manager.submit(
+                request.action,
+                scenario_id=request.scenario_id,
+                feature=request.feature,
+                enabled=request.enabled,
+            )
         except OperationConflict as exc:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
         except ValueError as exc:

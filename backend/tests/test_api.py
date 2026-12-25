@@ -21,6 +21,18 @@ class FakeExecutor:
         return subprocess.CompletedProcess(command, self.result_code, "done", "")
 
 
+def wait_for_operation(client, response):
+    operation_id = response.json()["id"]
+    deadline = time.monotonic() + 2
+    result = None
+    while time.monotonic() < deadline:
+        result = client.get(f"/api/operations/{operation_id}").json()
+        if result["status"] not in ("queued", "running"):
+            return result
+        time.sleep(0.01)
+    raise AssertionError("Operation did not finish in time")
+
+
 def make_client(executor=None):
     fake = executor or FakeExecutor()
     root = Path(__file__).resolve().parents[2]
@@ -95,12 +107,48 @@ def test_operation_failure_is_not_reported_as_success():
 
 def test_routinator_service_action_uses_only_the_known_container():
     client, executor = make_client()
-    client.post(
+    response = client.post(
         "/api/operations",
         json={"action": "routinator-stop"},
         headers={"Origin": "http://localhost:5173"},
     )
-    assert executor.commands[0][0] == ("docker", "stop", "clab-bgp-rov-lab-rpki-server")
+    wait_for_operation(client, response)
+    command = executor.commands[0][0]
+    assert command[1:] == (
+        "scripts/manage_lab_service.py",
+        "routinator",
+        "stop",
+        "--lab",
+        "bgp-rov-lab",
+    )
+
+
+def test_scenario_and_feature_operations_are_enum_limited():
+    client, executor = make_client()
+    headers = {"Origin": "http://localhost:5173"}
+    scenario = client.post(
+        "/api/operations",
+        json={"action": "scenario", "scenario_id": "S3b"},
+        headers=headers,
+    )
+    assert scenario.status_code == 202
+    wait_for_operation(client, scenario)
+    assert executor.commands[0][0][-2:] == ("--scenario", "S3b")
+
+    toggle = client.post(
+        "/api/operations",
+        json={"action": "toggle", "feature": "dns64", "enabled": False},
+        headers=headers,
+    )
+    wait_for_operation(client, toggle)
+    assert executor.commands[1][0][-3:] == ("dns64", "--enabled", "off")
+
+    invalid = client.post(
+        "/api/operations",
+        json={"action": "toggle", "feature": "shell", "enabled": True},
+        headers=headers,
+    )
+    assert invalid.status_code == 422
 
 
 def test_topology_contains_ten_nodes_and_distinguishes_rtr():
