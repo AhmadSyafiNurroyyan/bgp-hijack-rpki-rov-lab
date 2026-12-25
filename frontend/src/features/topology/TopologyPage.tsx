@@ -4,7 +4,9 @@ import {
   BaseEdge,
   Controls,
   EdgeLabelRenderer,
+  Handle,
   MiniMap,
+  Position,
   ReactFlow,
   getBezierPath,
   type Edge,
@@ -87,6 +89,14 @@ function GroupNode({ data }: NodeProps<Node<GroupNodeData>>) {
 function EntityNode({ data, selected }: NodeProps<Node<LabNodeData>>) {
   return (
     <div className={`topology-node topology-node--${data.kind}${selected ? ' topology-node--selected' : ''}`}>
+      <Handle type="source" position={Position.Left} id="source-left" className="topology-node-handle" />
+      <Handle type="source" position={Position.Right} id="source-right" className="topology-node-handle" />
+      <Handle type="source" position={Position.Top} id="source-top" className="topology-node-handle" />
+      <Handle type="source" position={Position.Bottom} id="source-bottom" className="topology-node-handle" />
+      <Handle type="target" position={Position.Left} id="target-left" className="topology-node-handle" />
+      <Handle type="target" position={Position.Right} id="target-right" className="topology-node-handle" />
+      <Handle type="target" position={Position.Top} id="target-top" className="topology-node-handle" />
+      <Handle type="target" position={Position.Bottom} id="target-bottom" className="topology-node-handle" />
       <span className="topology-node__icon"><KindIcon kind={data.kind} /></span>
       <span className="topology-node__copy">
         <strong>{data.label}</strong>
@@ -161,6 +171,14 @@ function makeFlowData(topology: Topology, status: LabStatus | null) {
   const parentByNode = new Map<string, string>()
   for (const group of topology.groups) group.nodes.forEach((id) => parentByNode.set(id, group.id))
   parentByNode.set('rpki-server', 'support')
+  const absoluteNodeCenter = (nodeId: string) => {
+    const position = NODE_LAYOUT[nodeId] || { x: 10, y: 10 }
+    const parent = GROUP_LAYOUT[parentByNode.get(nodeId) || '']
+    return {
+      x: position.x + (parent?.x || 0) + 90,
+      y: position.y + (parent?.y || 0) + 31.5,
+    }
+  }
   const nodes: LabFlowNode[] = topology.nodes.map((node) => ({
     id: node.id,
     type: 'entity',
@@ -186,10 +204,26 @@ function makeFlowData(topology: Topology, status: LabStatus | null) {
       (item) => edge.type === 'ebgp' && edge.addresses.some((address) => address.split('/')[0] === item.address),
     )
     const liveStatus = edge.type === 'rtr' ? status?.rtr.state || null : peer?.state || null
+    const sourceCenter = absoluteNodeCenter(edge.source)
+    const targetCenter = absoluteNodeCenter(edge.target)
+    const deltaX = targetCenter.x - sourceCenter.x
+    const deltaY = targetCenter.y - sourceCenter.y
+    const sourceSide = Math.abs(deltaX) > Math.abs(deltaY)
+      ? deltaX >= 0 ? 'right' : 'left'
+      : deltaY >= 0 ? 'bottom' : 'top'
+    const targetSide = sourceSide === 'right'
+      ? 'left'
+      : sourceSide === 'left'
+        ? 'right'
+        : sourceSide === 'bottom'
+          ? 'top'
+          : 'bottom'
     return {
       id: edge.id,
       source: edge.source,
       target: edge.target,
+      sourceHandle: `source-${sourceSide}`,
+      targetHandle: `target-${targetSide}`,
       type: 'labLink',
       data: { linkType: edge.type, label: edge.label, liveStatus },
       selectable: false,
@@ -270,7 +304,6 @@ export function TopologyPage() {
                   nodesDraggable={false}
                   nodesConnectable={false}
                   elementsSelectable
-                  proOptions={{ hideAttribution: true }}
                   aria-label="Topology nodes and links"
                 >
                   <Background color="var(--grid-dot)" gap={24} size={1} />
