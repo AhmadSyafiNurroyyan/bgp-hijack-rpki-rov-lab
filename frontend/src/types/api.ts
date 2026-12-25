@@ -13,6 +13,20 @@ export const OperationSchema = z.object({
   exit_code: z.number().nullable(),
   output: z.string(),
   error: z.string().nullable(),
+  node_id: z.string().nullable().optional(),
+  command_id: z.string().nullable().optional(),
+})
+
+export const SessionSchema = z.object({ session_id: z.string().uuid() })
+export const CliCommandSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  description: z.string(),
+  display_command: z.string(),
+})
+export const CliCatalogSchema = z.object({
+  node_id: z.string(),
+  commands: z.array(CliCommandSchema),
 })
 
 export const LabStatusSchema = z.object({
@@ -139,8 +153,11 @@ export type Topology = z.infer<typeof TopologySchema>
 export type ExperimentResult = z.infer<typeof ExperimentResultSchema>
 export type ScenarioResult = z.infer<typeof ScenarioSchema>
 export type ControlState = z.infer<typeof ControlStateSchema>
+export type CliCommand = z.infer<typeof CliCommandSchema>
+export type CliCatalog = z.infer<typeof CliCatalogSchema>
 
 export type OperationRequest =
   | { action: 'build' | 'up' | 'down' | 'clean' | 'reset' | 'routinator-start' | 'routinator-stop' }
   | { action: 'scenario'; scenario_id: string }
   | { action: 'toggle'; feature: 'rov' | 'hijack' | 'dns64' | 'nat64'; enabled: boolean }
+  | { action: 'cli'; node_id: string; command_id: string }

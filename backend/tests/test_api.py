@@ -3,6 +3,7 @@ from __future__ import annotations
 import subprocess
 import time
 import json
+import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -214,6 +215,24 @@ def test_new_session_cleans_inactive_sessions_but_keeps_recent_data(tmp_path):
 
     assert not old_directory.exists()
     assert recent_directory.exists()
+
+
+def test_first_request_from_a_new_tab_creates_its_session_and_cleans_expired_data(tmp_path):
+    client, _ = make_client(project_root=tmp_path)
+    origin = {"Origin": "http://localhost:5173"}
+    old_id = client.post("/api/sessions", headers=origin).json()["session_id"]
+    old_directory = tmp_path / "results" / "sessions" / old_id
+    metadata_path = old_directory / "session.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    metadata["last_activity"] = (datetime.now(timezone.utc) - timedelta(hours=25)).isoformat()
+    metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+    new_id = str(uuid.uuid4())
+
+    response = client.get("/api/results/history", headers={"X-Lab-Session": new_id})
+
+    assert response.status_code == 200
+    assert not old_directory.exists()
+    assert (tmp_path / "results" / "sessions" / new_id / "session.json").is_file()
 
 
 def test_cli_catalog_and_execution_are_allowlisted_and_session_scoped(tmp_path):
