@@ -2,6 +2,8 @@ results/
 clab-*/
 *.clab.yml.bak
 .*.clab.yml.bak
+.github/
+docs/
 
 results/latest.json
 results/history/
