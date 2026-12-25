@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 import subprocess
+import sys
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -19,9 +21,14 @@ ACTION_TIMEOUTS = {
     "up": 1200,
     "down": 300,
     "clean": 120,
-    "routinator-start": 30,
-    "routinator-stop": 30,
+    "scenario": 600,
+    "toggle": 300,
+    "reset": 300,
+    "routinator-start": 60,
+    "routinator-stop": 60,
 }
+SCENARIO_IDS = {"S0", "S1", "S2", "S3a", "S3b", "S3c", "S4a", "S4b"}
+FEATURES = {"rov", "hijack", "dns64", "nat64"}
 MAX_OUTPUT_CHARS = 20000
 
 
@@ -42,8 +49,10 @@ class OperationManager:
         self._operations: dict[str, dict[str, Any]] = {}
         self._active_id: str | None = None
 
-    @staticmethod
-    def _execute(command: tuple[str, ...], cwd: Path, timeout: int) -> subprocess.CompletedProcess:
+    def _execute(self, command: tuple[str, ...], cwd: Path, timeout: int) -> subprocess.CompletedProcess:
+        environment = os.environ.copy()
+        environment["LAB"] = self.lab_name
+        environment["EXEC_MODE"] = "docker"
         return subprocess.run(
             list(command),
             cwd=cwd,
@@ -52,14 +61,44 @@ class OperationManager:
             timeout=timeout,
             check=False,
             shell=False,
+            env=environment,
         )
 
-    def submit(self, action: str) -> dict[str, Any]:
+    def submit(
+        self,
+        action: str,
+        scenario_id: str | None = None,
+        feature: str | None = None,
+        enabled: bool | None = None,
+    ) -> dict[str, Any]:
         if action in ACTION_COMMANDS:
             commands = ACTION_COMMANDS[action]
         elif action in ("routinator-start", "routinator-stop"):
             verb = "start" if action.endswith("start") else "stop"
-            commands = [("docker", verb, f"clab-{self.lab_name}-rpki-server")]
+            commands = [
+                (sys.executable, "scripts/manage_lab_service.py", "routinator", verb, "--lab", self.lab_name)
+            ]
+        elif action == "scenario":
+            if scenario_id not in SCENARIO_IDS:
+                raise ValueError("A supported scenario ID is required")
+            commands = [
+                (sys.executable, "scripts/run_experiments.py", "--scenario", scenario_id)
+            ]
+        elif action == "toggle":
+            if feature not in FEATURES or not isinstance(enabled, bool):
+                raise ValueError("A supported feature and enabled boolean are required")
+            commands = [
+                (
+                    sys.executable,
+                    "scripts/run_experiments.py",
+                    "--toggle",
+                    feature,
+                    "--enabled",
+                    "on" if enabled else "off",
+                )
+            ]
+        elif action == "reset":
+            commands = [(sys.executable, "scripts/run_experiments.py", "--reset")]
         else:
             raise ValueError("Unsupported lab action")
 
@@ -67,6 +106,9 @@ class OperationManager:
         operation = {
             "id": operation_id,
             "action": action,
+            "scenario_id": scenario_id,
+            "feature": feature,
+            "enabled": enabled,
             "status": "queued",
             "created_at": utc_now(),
             "started_at": None,

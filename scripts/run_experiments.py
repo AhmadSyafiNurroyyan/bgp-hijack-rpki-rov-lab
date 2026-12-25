@@ -1,9 +1,18 @@
 #!/usr/bin/env python3
-"""Runs BGP hijack/ROV and DNS64/NAT64 scenarios S0-S2, S3a-c, and S4a-b.
-EXEC_MODE=docker (default, LAB=<lab name>) or netns (sandbox replica without Docker)."""
-import json, os, subprocess, time, datetime, pathlib
+"""Runs the full experiment suite or one selected lab scenario."""
+import argparse, json, os, subprocess, sys, time, datetime, pathlib
 MODE = os.environ.get("EXEC_MODE", "docker"); LAB = os.environ.get("LAB", "bgp-rov-lab")
 RES = pathlib.Path("results"); RES.mkdir(exist_ok=True)
+SCENARIOS = {
+    "S0": {"name":"baseline","rov":False,"hijack":False,"dns64":True,"nat64":True,"expected":"origin","delay":3,"ipv6":False},
+    "S1": {"name":"hijack_rov_off","rov":False,"hijack":True,"dns64":True,"nat64":True,"expected":"decoy","delay":5,"ipv6":False},
+    "S2": {"name":"hijack_rov_on","rov":True,"hijack":True,"dns64":True,"nat64":True,"expected":"origin","delay":5,"ipv6":False},
+    "S3a":{"name":"dns64_nat64_off","rov":True,"hijack":True,"dns64":False,"nat64":False,"expected":"unresolved","delay":2,"ipv6":True},
+    "S3b":{"name":"dns64_only","rov":True,"hijack":True,"dns64":True,"nat64":False,"expected":"timeout","delay":2,"ipv6":True},
+    "S3c":{"name":"dns64_nat64_on","rov":True,"hijack":True,"dns64":True,"nat64":True,"expected":"origin","delay":2,"ipv6":True},
+    "S4a":{"name":"integrated_rov_off","rov":False,"hijack":True,"dns64":True,"nat64":True,"expected":"decoy","delay":5,"ipv6":True},
+    "S4b":{"name":"integrated_rov_on","rov":True,"hijack":True,"dns64":True,"nat64":True,"expected":"origin","delay":5,"ipv6":True},
+}
 
 def run(node, *cmd, timeout=20, check=True):
     pre = ["docker","exec",f"clab-{LAB}-{node}"] if MODE=="docker" else ["ip","netns","exec",node]
@@ -24,6 +33,134 @@ def wait_until(pred, timeout=120, interval=3, what="condition"):
         except Exception as e: err = repr(e)
         time.sleep(interval)
     raise TimeoutError(f"timeout waiting {what}; last_error={err}")
+
+def current_lab_state():
+    path = RES / "lab-state.json"
+    if path.exists():
+        return json.loads(path.read_text())
+    return {
+        "schema_version": 1,
+        "updated_at": None,
+        "source": "unavailable",
+        "last_operation": None,
+        "components": {"rov": None, "hijack": None, "dns64": None, "nat64": None},
+    }
+
+def save_lab_state(components, operation):
+    previous = current_lab_state()
+    previous["components"].update(components)
+    previous["updated_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    previous["source"] = "confirmed experiment-runner operation"
+    previous["last_operation"] = operation
+    temp = RES / "lab-state.json.tmp"
+    temp.write_text(json.dumps(previous, indent=2))
+    temp.replace(RES / "lab-state.json")
+    return previous
+
+def write_selected_result(out):
+    (RES / "history").mkdir(exist_ok=True)
+    (RES / "history" / f"{out['run_id']}.json").write_text(json.dumps(out, indent=2))
+
+def set_feature(feature, on):
+    if feature == "rov":
+        if on:
+            wait_until(rtr_up, what="RTR + VRP before enabling ROV")
+        set_rov(on)
+    elif feature == "hijack":
+        hijack(on)
+    elif feature == "dns64":
+        set_dns64(on)
+    elif feature == "nat64":
+        set_tayga(on)
+    else:
+        raise ValueError(f"Unsupported feature: {feature}")
+    return save_lab_state({feature: on}, f"{feature} {'on' if on else 'off'}")
+
+def prepare_scenario(spec):
+    if spec["rov"]:
+        wait_until(rtr_up, what="RTR + VRP before running an ROV scenario")
+    set_rov(spec["rov"])
+    hijack(spec["hijack"])
+    set_dns64(spec["dns64"])
+    set_tayga(spec["nat64"])
+    return save_lab_state(
+        {key: spec[key] for key in ("rov", "hijack", "dns64", "nat64")},
+        f"scenario {spec['name']}",
+    )
+
+def run_selected(scenario_id):
+    spec = SCENARIOS[scenario_id]
+    out = {
+        "run_id": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H-%M-%S-%fZ"),
+        "lab": LAB,
+        "scope": "selected",
+        "selected_scenario": scenario_id,
+        "status": "incomplete",
+        "scenarios": [],
+        "errors": [],
+    }
+    try:
+        wait_until(sessions_up, what="BGP sessions")
+        out["scenario_state"] = prepare_scenario(spec)
+        if spec["ipv6"]:
+            result = scenario_v6(
+                scenario_id, spec["name"], spec["rov"], spec["expected"], spec["delay"]
+            )
+        else:
+            result = scenario(
+                scenario_id, spec["name"], spec["rov"], spec["expected"], spec["delay"]
+            )
+        out["scenarios"].append(result)
+        out["status"] = result["status"]
+    except Exception as exc:
+        out["errors"].append(repr(exc))
+    write_selected_result(out)
+    print(json.dumps(out))
+    return 0 if out["status"] == "passed" else 1
+
+def reset_baseline():
+    wait_until(sessions_up, what="BGP sessions")
+    wait_until(rtr_up, what="RTR + VRP before resetting the baseline")
+    set_rov(True)
+    hijack(False)
+    set_dns64(True)
+    set_tayga(True)
+    state = save_lab_state(
+        {"rov": True, "hijack": False, "dns64": True, "nat64": True},
+        "reset to baseline",
+    )
+    print(json.dumps({"status": "succeeded", "scenario_state": state}))
+
+def main_cli():
+    parser = argparse.ArgumentParser(description="Run the lab experiment suite or control a documented scenario.")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--scenario", choices=sorted(SCENARIOS))
+    group.add_argument("--reset", action="store_true")
+    group.add_argument("--toggle", choices=("rov", "hijack", "dns64", "nat64"))
+    parser.add_argument("--enabled", choices=("on", "off"))
+    args = parser.parse_args()
+    if args.toggle:
+        if args.enabled is None:
+            parser.error("--toggle requires --enabled on|off")
+        try:
+            print(json.dumps({"status": "succeeded", "scenario_state": set_feature(args.toggle, args.enabled == "on")}))
+        except Exception as exc:
+            print(json.dumps({"status": "failed", "error": repr(exc)}))
+            return 1
+        return 0
+    if args.enabled is not None:
+        parser.error("--enabled is only valid with --toggle")
+    if args.scenario:
+        return run_selected(args.scenario)
+    if args.reset:
+        try:
+            reset_baseline()
+        except Exception as exc:
+            print(json.dumps({"status": "failed", "error": repr(exc)}))
+            return 1
+        return 0
+    main()
+    return 0
 
 def sessions_up():
     s = json.loads(vt("router-validator","show bgp summary json"))["ipv4Unicast"]["peers"]
@@ -166,7 +303,7 @@ def scenario_v6(sid, name, rov, expected, after_wait):
                 "client-v6","dig","+short","AAAA","web.lab.test",check=False)["stdout"]}}
 
 def main():
-    out = {"run_id": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H-%M-%SZ"), "lab": LAB, "status":"incomplete","scenarios":[],"errors":[]}
+    out = {"run_id": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H-%M-%S-%fZ"), "lab": LAB, "status":"incomplete","scenarios":[],"errors":[]}
     try:
         wait_until(sessions_up, what="BGP sessions"); wait_until(rtr_up, what="RTR + VRP")
         set_rov(False); hijack(False); time.sleep(5)
@@ -192,4 +329,4 @@ def main():
     (RES/"history").mkdir(exist_ok=True)
     for p in (RES/"latest.json", RES/"history"/f"{out['run_id']}.json"): p.write_text(json.dumps(out, indent=2))
     print(json.dumps({k:out[k] for k in ("run_id","status","errors")}), [ (s["id"],s["observed_served_by"],s["status"]) for s in out["scenarios"]])
-if __name__ == "__main__": main()
+if __name__ == "__main__": sys.exit(main_cli())
