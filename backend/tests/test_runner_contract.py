@@ -63,3 +63,14 @@ def test_selected_run_returns_failure_when_scenario_does_not_match(tmp_path, mon
     )
 
     assert runner.run_selected("S1") == 1
+
+
+def test_session_history_keeps_only_the_ten_most_recent_runs(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner, "RES", tmp_path)
+    monkeypatch.setattr(runner, "SESSION_ID", "session-test")
+    for index in range(11):
+        runner.write_selected_result({"run_id": f"run-{index:02d}"})
+
+    history = list((tmp_path / "history").glob("*.json"))
+    assert len(history) == runner.MAX_SESSION_RUNS
+    assert {path.stem for path in history} == {f"run-{index:02d}" for index in range(1, 11)}

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import subprocess
 import time
+import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -16,26 +18,26 @@ class FakeExecutor:
         self.commands = []
         self.result_code = result_code
 
-    def __call__(self, command, cwd, timeout):
-        self.commands.append((command, cwd, timeout))
+    def __call__(self, command, cwd, timeout, session_id=None):
+        self.commands.append((command, cwd, timeout, session_id))
         return subprocess.CompletedProcess(command, self.result_code, "done", "")
 
 
-def wait_for_operation(client, response):
+def wait_for_operation(client, response, headers=None):
     operation_id = response.json()["id"]
     deadline = time.monotonic() + 2
     result = None
     while time.monotonic() < deadline:
-        result = client.get(f"/api/operations/{operation_id}").json()
+        result = client.get(f"/api/operations/{operation_id}", headers=headers).json()
         if result["status"] not in ("queued", "running"):
             return result
         time.sleep(0.01)
     raise AssertionError("Operation did not finish in time")
 
 
-def make_client(executor=None):
+def make_client(executor=None, project_root=None):
     fake = executor or FakeExecutor()
-    root = Path(__file__).resolve().parents[2]
+    root = project_root or Path(__file__).resolve().parents[2]
     manager = OperationManager(root, "bgp-rov-lab", executor=fake)
     return TestClient(create_app(manager)), fake
 
@@ -167,3 +169,104 @@ def test_results_api_returns_explicit_empty_state_when_results_are_missing():
     assert result.status_code == 200
     assert result.json()["available"] is False
     assert result.json()["result"] is None
+
+
+def test_session_results_are_isolated_and_do_not_fall_back_to_global_history(tmp_path):
+    client, _ = make_client(project_root=tmp_path)
+    origin = {"Origin": "http://localhost:5173"}
+    first_id = client.post("/api/sessions", headers=origin).json()["session_id"]
+    second_id = client.post("/api/sessions", headers=origin).json()["session_id"]
+    results_root = tmp_path / "results"
+    global_history = results_root / "history"
+    global_history.mkdir(parents=True)
+    (global_history / "global.json").write_text(
+        json.dumps({"run_id": "global", "scenarios": []}),
+        encoding="utf-8",
+    )
+    first_history = results_root / "sessions" / first_id / "history"
+    first_history.mkdir(parents=True)
+    (first_history / "first.json").write_text(
+        json.dumps({"run_id": "first", "scenarios": []}),
+        encoding="utf-8",
+    )
+
+    first_headers = {"X-Lab-Session": first_id}
+    second_headers = {"X-Lab-Session": second_id}
+    assert client.get("/api/results/latest", headers=first_headers).json()["result"]["run_id"] == "first"
+    assert client.get("/api/results/history", headers=first_headers).json()["runs"][0]["run_id"] == "first"
+    assert client.get("/api/results/latest", headers=second_headers).json()["result"] is None
+    assert client.get("/api/results/history", headers=second_headers).json()["runs"] == []
+
+
+def test_new_session_cleans_inactive_sessions_but_keeps_recent_data(tmp_path):
+    client, _ = make_client(project_root=tmp_path)
+    origin = {"Origin": "http://localhost:5173"}
+    old_id = client.post("/api/sessions", headers=origin).json()["session_id"]
+    recent_id = client.post("/api/sessions", headers=origin).json()["session_id"]
+    old_directory = tmp_path / "results" / "sessions" / old_id
+    recent_directory = tmp_path / "results" / "sessions" / recent_id
+    metadata_path = old_directory / "session.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    metadata["last_activity"] = (datetime.now(timezone.utc) - timedelta(hours=25)).isoformat()
+    metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+
+    client.post("/api/sessions", headers=origin)
+
+    assert not old_directory.exists()
+    assert recent_directory.exists()
+
+
+def test_cli_catalog_and_execution_are_allowlisted_and_session_scoped(tmp_path):
+    client, executor = make_client(project_root=tmp_path)
+    origin = {"Origin": "http://localhost:5173"}
+    session_id = client.post("/api/sessions", headers=origin).json()["session_id"]
+    headers = {**origin, "X-Lab-Session": session_id}
+    catalog = client.get("/api/cli/router-validator/commands").json()
+    assert {item["id"] for item in catalog["commands"]} == {
+        "version",
+        "bgp-summary",
+        "ipv4-routes",
+        "rpki-cache",
+    }
+    response = client.post(
+        "/api/operations",
+        json={"action": "cli", "node_id": "router-validator", "command_id": "bgp-summary"},
+        headers=headers,
+    )
+    assert response.status_code == 202
+    completed = wait_for_operation(client, response, headers=headers)
+    assert completed["status"] == "succeeded"
+    assert executor.commands[0][0] == (
+        "docker",
+        "exec",
+        "clab-bgp-rov-lab-router-validator",
+        "vtysh",
+        "-c",
+        "show bgp summary",
+    )
+    assert executor.commands[0][3] == session_id
+    assert "$ vtysh -c \"show bgp summary\"" in completed["output"]
+    assert client.get(
+        f"/api/operations/{completed['id']}",
+        headers={"X-Lab-Session": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"},
+    ).status_code == 404
+    assert client.post(
+        "/api/operations",
+        json={"action": "cli", "node_id": "router-validator", "command_id": "arbitrary"},
+        headers=headers,
+    ).status_code == 422
+    assert client.post(
+        "/api/operations",
+        json={
+            "action": "cli",
+            "node_id": "router-validator",
+            "command_id": "bgp-summary",
+            "command": "docker rm -f",
+        },
+        headers=headers,
+    ).status_code == 422
+
+
+def test_cli_catalog_rejects_unknown_nodes():
+    client, _ = make_client()
+    assert client.get("/api/cli/unknown/commands").status_code == 404
