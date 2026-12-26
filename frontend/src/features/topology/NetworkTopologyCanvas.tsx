@@ -8,13 +8,12 @@ import {
   MiniMap,
   Position,
   ReactFlow,
-  getBezierPath,
+  getStraightPath,
   type Edge,
   type EdgeProps,
   type Node,
   type NodeProps,
 } from '@xyflow/react'
-import { CircleHelp, Router, Server, ShieldCheck, Smartphone } from 'lucide-react'
 import type { LabStatus, Topology } from '../../types/api'
 import '@xyflow/react/dist/style.css'
 
@@ -35,47 +34,40 @@ type GroupNodeData = {
   title: string
   subtitle: string
   groupKind: 'as' | 'support'
+  groupId?: string
 }
 
 type LabFlowNode = Node<LabNodeData | GroupNodeData>
 type LabFlowEdge = Edge<{ linkType: 'ebgp' | 'rtr' | 'data'; liveStatus: string | null; label: string }>
 
 const GROUP_LAYOUT: Record<string, { x: number; y: number; width: number; height: number }> = {
-  AS65010: { x: 20, y: 20, width: 210, height: 220 },
-  AS65000: { x: 250, y: 20, width: 210, height: 190 },
-  AS65020: { x: 480, y: 20, width: 210, height: 220 },
-  AS65001: { x: 160, y: 280, width: 620, height: 280 },
-  support: { x: 710, y: 20, width: 210, height: 190 },
+  AS65010: { x: 0, y: 20, width: 370, height: 370 },
+  AS65000: { x: 550, y: 20, width: 340, height: 190 },
+  AS65020: { x: 1090, y: 20, width: 450, height: 210 },
+  AS65001: { x: 550, y: 330, width: 630, height: 430 },
+  support: { x: 100, y: 510, width: 270, height: 200 },
 }
 
 const NODE_LAYOUT: Record<string, { x: number; y: number }> = {
-  'router-origin': { x: 10, y: 48 },
-  'web-server-origin': { x: 10, y: 142 },
-  'router-isp': { x: 10, y: 58 },
-  'router-hijacker': { x: 10, y: 48 },
-  'decoy-target': { x: 10, y: 142 },
-  'router-validator': { x: 10, y: 42 },
-  'gateway-nat64-dns64': { x: 10, y: 152 },
-  'client-v6': { x: 400, y: 42 },
-  'client-dualstack': { x: 400, y: 152 },
-  'rpki-server': { x: 10, y: 48 },
+  'router-origin': { x: 190, y: 130 },
+  'web-server-origin': { x: 190, y: 290 },
+  'router-isp': { x: 720, y: 130 },
+  'router-hijacker': { x: 1240, y: 130 },
+  'decoy-target': { x: 1450, y: 130 },
+  'router-validator': { x: 720, y: 450 },
+  'gateway-nat64-dns64': { x: 1050, y: 480 },
+  'client-v6': { x: 660, y: 665 },
+  'client-dualstack': { x: 880, y: 665 },
+  'rpki-server': { x: 235, y: 615 },
 }
 
 function stateByNode(status: LabStatus | null) {
   return new Map(status?.nodes.map((node) => [node.id, node.state]) || [])
 }
 
-function KindIcon({ kind }: { kind: string }) {
-  if (kind === 'router') return <Router size={18} aria-hidden="true" />
-  if (kind === 'server' || kind === 'gateway') return <Server size={18} aria-hidden="true" />
-  if (kind === 'rpki') return <ShieldCheck size={18} aria-hidden="true" />
-  if (kind === 'client') return <Smartphone size={18} aria-hidden="true" />
-  return <CircleHelp size={18} aria-hidden="true" />
-}
-
 function GroupNode({ data }: NodeProps<Node<GroupNodeData>>) {
   return (
-    <div className={`topology-group topology-group--${data.groupKind}`}>
+    <div className={`topology-group topology-group--${data.groupKind}${data.groupId ? ` topology-group--${data.groupId}` : ''}`}>
       <span>{data.title}</span>
       <small>{data.subtitle}</small>
     </div>
@@ -93,11 +85,8 @@ function EntityNode({ data, selected }: NodeProps<Node<LabNodeData>>) {
       <Handle type="target" position={Position.Right} id="target-right" className="topology-node-handle" />
       <Handle type="target" position={Position.Top} id="target-top" className="topology-node-handle" />
       <Handle type="target" position={Position.Bottom} id="target-bottom" className="topology-node-handle" />
-      <span className="topology-node__icon"><KindIcon kind={data.kind} /></span>
-      <span className="topology-node__copy">
-        <strong>{data.label}</strong>
-        <small>{data.asn ? `AS${data.asn} · ` : ''}{data.kind}</small>
-      </span>
+      <img className="topology-node__icon" src={`/assets/icons/${data.id}.svg`} alt="" draggable={false} />
+      <strong>{data.label}</strong>
     </div>
   )
 }
@@ -108,11 +97,9 @@ function LinkEdge({
   sourceY,
   targetX,
   targetY,
-  sourcePosition,
-  targetPosition,
   data,
 }: EdgeProps<LabFlowEdge>) {
-  const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition })
+  const [path, labelX, labelY] = getStraightPath({ sourceX, sourceY, targetX, targetY })
   const type = data?.linkType || 'data'
   const statusLabel = data?.liveStatus ? ` · ${data.liveStatus}` : ''
   return (
@@ -122,18 +109,20 @@ function LinkEdge({
         path={path}
         style={{
           stroke: type === 'ebgp' ? 'var(--link-ebgp)' : 'var(--edge-muted)',
-          strokeWidth: type === 'ebgp' ? 2.5 : 1.7,
+          strokeWidth: type === 'ebgp' ? 2.5 : 1.5,
           strokeDasharray: type === 'rtr' ? '7 5' : undefined,
         }}
       />
-      <EdgeLabelRenderer>
-        <span
-          className={`topology-edge-label topology-edge-label--${type}`}
-          style={{ transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)` }}
-        >
-          {data?.label || type}{statusLabel}
-        </span>
-      </EdgeLabelRenderer>
+      {type !== 'data' && (
+        <EdgeLabelRenderer>
+          <span
+            className={`topology-edge-label topology-edge-label--${type}`}
+            style={{ transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)` }}
+          >
+            {data?.label || type}{statusLabel}
+          </span>
+        </EdgeLabelRenderer>
+      )}
     </>
   )
 }
@@ -152,7 +141,7 @@ function makeFlowData(topology: Topology, status: LabStatus | null) {
         id,
         type: 'group',
         position: { x: layout.x, y: layout.y },
-        data: { title: group.name, subtitle: `AS${group.asn}`, groupKind: 'as' },
+        data: { title: group.name, subtitle: `AS${group.asn}`, groupKind: 'as', groupId: group.id },
         style: { width: layout.width, height: layout.height },
         draggable: false,
         selectable: false,
@@ -175,20 +164,18 @@ function makeFlowData(topology: Topology, status: LabStatus | null) {
   const parentByNode = new Map<string, string>()
   for (const group of topology.groups) group.nodes.forEach((id) => parentByNode.set(id, group.id))
   parentByNode.set('rpki-server', 'support')
-  const absoluteNodeCenter = (nodeId: string) => {
-    const position = NODE_LAYOUT[nodeId] || { x: 10, y: 10 }
+  const absoluteNodeCenter = (nodeId: string) => NODE_LAYOUT[nodeId] || { x: 80, y: 80 }
+  const nodePosition = (nodeId: string) => {
+    const center = absoluteNodeCenter(nodeId)
     const parent = GROUP_LAYOUT[parentByNode.get(nodeId) || '']
-    return {
-      x: position.x + (parent?.x || 0) + 95,
-      y: position.y + (parent?.y || 0) + 34,
-    }
+    return { x: center.x - (parent?.x || 0) - 32, y: center.y - (parent?.y || 0) - 32 }
   }
   const nodes: LabFlowNode[] = topology.nodes.map((node) => ({
     id: node.id,
     type: 'entity',
     parentId: parentByNode.get(node.id),
     extent: 'parent',
-    position: NODE_LAYOUT[node.id] || { x: 10, y: 10 },
+    position: nodePosition(node.id),
     data: {
       id: node.id,
       label: node.label,

@@ -74,16 +74,17 @@ function EvidencePanel({ scenario }: { scenario: ScenarioResult | null }) {
   )
 }
 
-export function ExperimentsPage() {
+export function ExperimentsPage({ topologyIsStatic }: { topologyIsStatic: boolean }) {
   const { backendConnected, status, controlState, history, latest, operation, runOperation } = useDashboard()
   const [selectedId, setSelectedId] = useState('S0')
+  const [resultsView, setResultsView] = useState<'evidence' | 'history'>('evidence')
   const selected = SCENARIOS.find((scenario) => scenario.id === selectedId) || SCENARIOS[0]
   const runs = useMemo(() => {
     const all = [latest.value, ...(history.value || [])].filter((run): run is ExperimentResult => run !== null)
     return [...new Map(all.map((run) => [run.run_id, run])).values()].sort((a, b) => b.run_id.localeCompare(a.run_id))
   }, [latest.value, history.value])
   const prior = resultFrom(runs, selected.id)
-  const labRunning = status.value?.state === 'running'
+  const labRunning = !topologyIsStatic && status.value?.state === 'running'
   const isBusy = operation?.status === 'queued' || operation?.status === 'running'
   const selectedBusy = isBusy && operation?.action === 'scenario' && operation.scenario_id === selected.id
   const isScenarioOperation = operation?.action === 'scenario'
@@ -99,16 +100,17 @@ export function ExperimentsPage() {
         <button
           type="button"
           className="button button--secondary"
-          disabled={!backendConnected || !labRunning || isBusy}
+          disabled={topologyIsStatic || !backendConnected || !labRunning || isBusy}
+          title={topologyIsStatic ? 'Live status unavailable; connect the local API to enable lab actions.' : undefined}
           onClick={() => void runOperation({ action: 'reset' })}
         >
           <RotateCcw size={18} aria-hidden="true" /> Reset to baseline
         </button>
       </header>
 
-      {!backendConnected && <StateMessage kind="unavailable" title="Local API unavailable" detail="Start the local backend to run a scenario." compact />}
-      {status.value && !labRunning && <StateMessage kind="unavailable" title="Lab is not ready" detail="Deploy all topology nodes from Lab Control first." compact />}
-      {status.error && backendConnected && <StateMessage kind="error" title="Could not read lab status" detail={status.error} compact />}
+      {!topologyIsStatic && !backendConnected && <StateMessage kind="unavailable" title="Local API unavailable" detail="Start the local backend to run a scenario." compact />}
+      {!topologyIsStatic && status.value && !labRunning && <StateMessage kind="unavailable" title="Lab is not ready" detail="Deploy all topology nodes from Lab Control first." compact />}
+      {!topologyIsStatic && status.error && backendConnected && <StateMessage kind="error" title="Could not read lab status" detail={status.error} compact />}
       {isScenarioOperation && !isBusy && (
         <div className="operation-progress" role="status" aria-live="polite">
           <StatusPill value={operation.status} />
@@ -119,7 +121,7 @@ export function ExperimentsPage() {
 
       <div className="experiment-active-state" aria-label="Current lab state">
         <strong>Current lab state</strong>
-        {controlState.value?.state ? (
+        {!topologyIsStatic && controlState.value?.state ? (
           <div className="experiment-active-state__items">
             {([
               ['ROV policy', 'rov'],
@@ -157,14 +159,19 @@ export function ExperimentsPage() {
               )
             })}
           </div>
-          {history.error && <p className="source-note">{history.error}</p>}
         </Panel>
 
         <div className="scenario-detail">
           <Panel
             title={`${selected.id} · ${selected.title}`}
             action={(
-              <button type="button" className="button button--primary" disabled={!backendConnected || !labRunning || isBusy} onClick={() => void runSelected()}>
+              <button
+                type="button"
+                className="button button--primary"
+                disabled={topologyIsStatic || !backendConnected || !labRunning || isBusy}
+                title={topologyIsStatic ? 'Live status unavailable; connect the local API to enable lab actions.' : undefined}
+                onClick={() => void runSelected()}
+              >
                 <FlaskConical size={18} aria-hidden="true" /> {selectedBusy ? 'Running…' : `Run ${selected.id}`}
               </button>
             )}
@@ -188,17 +195,32 @@ export function ExperimentsPage() {
             </div>
             {prior && <p className="source-note">Recorded in run {prior.run.run_id}.</p>}
           </Panel>
-
-          <Panel title="Evidence">
-            <EvidencePanel scenario={prior?.scenario || null} />
-          </Panel>
         </div>
       </div>
 
-      <details className="history-disclosure">
-        <summary>Run history <span>{runs.length}</span></summary>
-        {history.error ? (
-          <StateMessage kind="empty" title="No experiment history yet" detail={history.error} compact />
+      <Panel title="Experiment results" className="result-tabs">
+        <div className="result-tabs__list" role="group" aria-label="Experiment result view">
+          <button
+            type="button"
+            className="button button--secondary"
+            aria-pressed={resultsView === 'evidence'}
+            onClick={() => setResultsView('evidence')}
+          >
+            Evidence
+          </button>
+          <button
+            type="button"
+            className="button button--secondary"
+            aria-pressed={resultsView === 'history'}
+            onClick={() => setResultsView('history')}
+          >
+            Run history <span>{runs.length}</span>
+          </button>
+        </div>
+        {resultsView === 'evidence' ? (
+          <EvidencePanel scenario={prior?.scenario || null} />
+        ) : history.error ? (
+          <StateMessage kind="error" title="Could not load experiment history" detail={history.error} compact />
         ) : runs.length ? (
           <div className="history-table-wrap">
             <table className="data-table">
@@ -215,8 +237,10 @@ export function ExperimentsPage() {
               </tbody>
             </table>
           </div>
-        ) : <StateMessage kind="empty" title="No experiment history yet" detail="History appears after the runner saves a result." compact />}
-      </details>
+        ) : (
+          <StateMessage kind="empty" title="No experiment history yet" detail="History appears after the runner saves a result." compact />
+        )}
+      </Panel>
     </section>
   )
 }
