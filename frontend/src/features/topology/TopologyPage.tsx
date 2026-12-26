@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { X } from 'lucide-react'
 import { useDashboard } from '../../app/useDashboard'
 import { Panel } from '../../components/ui/Panel'
 import { StateMessage } from '../../components/ui/StateMessage'
@@ -6,9 +7,10 @@ import { StatusPill } from '../../components/ui/StatusPill'
 import { api, ApiError } from '../../lib/api'
 import { ExperimentsPage } from '../experiments/ExperimentsPage'
 import type { CliCommand } from '../../types/api'
+import { STATIC_TOPOLOGY } from '../../data/topology.static'
 import { NetworkTopologyCanvas, type LabNodeData } from './NetworkTopologyCanvas'
 
-function NodeInspector({ node }: { node: LabNodeData | null }) {
+function NodeInspector({ node }: { node: LabNodeData }) {
   const { backendConnected, operation, runOperation } = useDashboard()
   const [catalogState, setCatalogState] = useState<{
     nodeId: string
@@ -44,10 +46,6 @@ function NodeInspector({ node }: { node: LabNodeData | null }) {
       cancelled = true
     }
   }, [nodeId])
-
-  if (!node) {
-    return <StateMessage kind="empty" title="Select a node" detail="Choose a router or service on the canvas to inspect its details and read-only commands." compact />
-  }
 
   const canRunCommand = backendConnected && node.runtimeStatus === 'running' && !isBusy
   return (
@@ -118,47 +116,125 @@ function NodeInspector({ node }: { node: LabNodeData | null }) {
 export function LabExperimentsPage() {
   const { topology, status, operation } = useDashboard()
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const selectedTopologyNode = topology.value?.nodes.find((node) => node.id === selectedId)
+  const [topologyView, setTopologyView] = useState<'map' | 'list'>(() =>
+    typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 960px)').matches ? 'list' : 'map',
+  )
+  const usingStaticTopology = !topology.value && Boolean(topology.error)
+  const data = topology.value ?? (usingStaticTopology ? STATIC_TOPOLOGY : null)
+  const liveStatus = usingStaticTopology ? null : status.value
+  const staticErrors = [...new Set([topology.error, status.error].filter((error): error is string => Boolean(error)))]
+  const groupedNodeIds = new Set(data?.groups.flatMap((group) => group.nodes) ?? [])
+  const supportingNodes = data?.nodes.filter((node) => !groupedNodeIds.has(node.id)) ?? []
+  const selectedTopologyNode = data?.nodes.find((node) => node.id === selectedId)
   const selectedNode: LabNodeData | null = selectedTopologyNode
     ? {
         ...selectedTopologyNode,
-        runtimeStatus: status.value?.nodes.find((node) => node.id === selectedTopologyNode.id)?.state || 'unavailable',
+        runtimeStatus: liveStatus?.nodes.find((node) => node.id === selectedTopologyNode.id)?.state || 'unavailable',
       }
     : null
   const activeScenario = operation?.action === 'scenario' && (operation.status === 'queued' || operation.status === 'running')
 
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const media = window.matchMedia('(max-width: 960px)')
+    const updateView = (event?: MediaQueryListEvent) => {
+      setTopologyView((event?.matches ?? media.matches) ? 'list' : 'map')
+    }
+    updateView()
+    media.addEventListener('change', updateView)
+    return () => media.removeEventListener('change', updateView)
+  }, [])
+
   return (
     <div className="page-stack lab-experiments-page">
       <header className="page-intro"><h1>Lab Experiments</h1></header>
-      {topology.error ? (
-        <StateMessage kind="unavailable" title="Topology unavailable" detail={topology.error} />
-      ) : !topology.value ? (
+      {!data ? (
         <StateMessage kind="loading" title="Loading topology" />
       ) : (
         <>
-          {status.error && <StateMessage kind="unavailable" title="Live status unavailable" detail="The network map comes from the repository topology. Node and BGP status require the local runtime." compact />}
+          {usingStaticTopology ? (
+            <StateMessage
+              kind="unavailable"
+              title="Static map from the repository. Live status unavailable."
+              detail={staticErrors.join(' · ')}
+              compact
+            />
+          ) : status.error ? (
+            <StateMessage kind="unavailable" title="Live status unavailable" detail={status.error} compact />
+          ) : null}
           <div className="topology-layout">
             <Panel title="Network topology" className={`topology-canvas-panel${activeScenario ? ' topology-canvas-panel--active' : ''}`}>
-              {activeScenario && (
-                <div className="canvas-operation" role="status" aria-live="polite">
-                  <StatusPill value={operation.status} />
-                  <span>{operation.scenario_id} is running · preparing the lab and collecting evidence</span>
+              <div className="topology-mobile-view-controls" role="group" aria-label="Topology view">
+                <button type="button" className="button button--secondary" aria-pressed={topologyView === 'map'} onClick={() => setTopologyView('map')}>Map</button>
+                <button type="button" className="button button--secondary" aria-pressed={topologyView === 'list'} onClick={() => setTopologyView('list')}>Node list</button>
+              </div>
+              {topologyView === 'map' ? (
+                <>
+                  {activeScenario && (
+                    <div className="canvas-operation" role="status" aria-live="polite">
+                      <StatusPill value={operation.status} />
+                      <span>{operation.scenario_id} is running · preparing the lab and collecting evidence</span>
+                    </div>
+                  )}
+                  <NetworkTopologyCanvas topology={data} status={liveStatus} onNodeSelect={setSelectedId} />
+                </>
+              ) : (
+                <div className="topology-mobile-node-list">
+                  {data.groups.map((group) => (
+                    <section className={`topology-mobile-group topology-mobile-group--${group.id}`} key={group.id}>
+                      <h3><span>{group.name}</span><small>AS{group.asn}</small></h3>
+                      <div className="topology-mobile-group__nodes">
+                        {group.nodes.map((id) => {
+                          const node = data.nodes.find((candidate) => candidate.id === id)
+                          if (!node) return null
+                          return (
+                            <button
+                              type="button"
+                              className="topology-mobile-node-choice"
+                              aria-pressed={selectedId === node.id}
+                              key={node.id}
+                              onClick={() => setSelectedId(node.id)}
+                            >
+                              <img src={`/assets/icons/${node.id}.svg`} alt="" />
+                              <span><strong>{node.label}</strong><small>{node.connections.length ? `Connects to ${node.connections.join(', ')}` : 'No declared connections.'}</small></span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </section>
+                  ))}
+                  {supportingNodes.length > 0 && (
+                    <section className="topology-mobile-group topology-mobile-group--support">
+                      <h3><span>Supporting service</span><small>Outside the AS groups</small></h3>
+                      <div className="topology-mobile-group__nodes">
+                        {supportingNodes.map((node) => (
+                          <button
+                            type="button"
+                            className="topology-mobile-node-choice"
+                            aria-pressed={selectedId === node.id}
+                            key={node.id}
+                            onClick={() => setSelectedId(node.id)}
+                          >
+                            <img src={`/assets/icons/${node.id}.svg`} alt="" />
+                            <span><strong>{node.label}</strong><small>{node.connections.length ? `Connects to ${node.connections.join(', ')}` : 'No declared connections.'}</small></span>
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+                  )}
                 </div>
               )}
-              <NetworkTopologyCanvas topology={topology.value} status={status.value} onNodeSelect={setSelectedId} />
-              <label className="topology-mobile-node-picker">
-                <span>Choose a node</span>
-                <select value={selectedId || ''} onChange={(event) => setSelectedId(event.target.value || null)}>
-                  <option value="">Select a node</option>
-                  {topology.value.nodes.map((node) => <option key={node.id} value={node.id}>{node.label}</option>)}
-                </select>
-              </label>
             </Panel>
-            <Panel title="Node details">
-              <NodeInspector node={selectedNode} />
-            </Panel>
+            {selectedNode && (
+              <aside className="node-drawer" aria-label={`${selectedNode.label} details`}>
+                <button type="button" className="icon-button" aria-label="Close node details" onClick={() => setSelectedId(null)}>
+                  <X size={18} aria-hidden="true" />
+                </button>
+                <NodeInspector node={selectedNode} />
+              </aside>
+            )}
           </div>
-          <ExperimentsPage />
+          <ExperimentsPage topologyIsStatic={usingStaticTopology} />
         </>
       )}
     </div>

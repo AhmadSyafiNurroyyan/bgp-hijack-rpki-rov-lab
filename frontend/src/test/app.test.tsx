@@ -24,17 +24,23 @@ describe('dashboard navigation', () => {
     expect(await screen.findByRole('heading', { name: 'Overview' })).toBeVisible()
   })
 
-  it('navigates to Lab Experiments and reports unavailable topology when the API is offline', async () => {
-    window.history.replaceState({}, '', '/')
+  it('uses the repository topology and disables scenario actions when the API is offline', async () => {
+    window.history.replaceState({}, '', '/app/lab-experiments')
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
     const user = userEvent.setup()
     render(<App />)
 
-    await user.click(screen.getByRole('link', { name: 'Get started' }))
-    await user.click(await screen.findByRole('link', { name: 'Lab Experiments' }))
-
-    expect(await screen.findByText('Topology unavailable')).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Lab Experiments' })).toBeVisible()
+    expect(await screen.findByText('Static map from the repository. Live status unavailable.')).toBeVisible()
+    expect(screen.getByLabelText('Topology nodes and links')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run S0' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Reset to baseline' })).toBeDisabled()
     expect(screen.getByRole('link', { name: 'Lab Experiments' })).toHaveClass('nav-link--active')
+
+    await user.click(screen.getByRole('button', { name: /Run history/ }))
+    expect(await screen.findByText('Could not load experiment history')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Evidence' }))
+    expect(screen.getByText('No evidence yet')).toBeVisible()
   })
 
   it('does not report zero running containers when runtime status is unavailable', async () => {
