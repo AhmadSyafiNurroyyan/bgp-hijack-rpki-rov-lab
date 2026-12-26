@@ -64,7 +64,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
   },
   {
     id: 'dns64-nat64',
-    title: 'DNS64 dan NAT64',
+    title: 'DNS64 and NAT64',
     summary: 'DNS64 synthesizes AAAA records; Tayga translates IPv6 traffic to the IPv4 server.',
     source: 'docs/build-guide.md · Phase 7',
     body: [
@@ -99,6 +99,6 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     ],
     code: 'docker exec clab-bgp-rov-lab-router-validator vtysh -c "show bgp summary"\ndocker exec clab-bgp-rov-lab-router-validator vtysh -c "show rpki cache-connection"\ndocker exec clab-bgp-rov-lab-gateway-nat64-dns64 ip -br link',
     codeSource: 'docs/experiments.md · docs/implementation-notes.md',
-    caveat: 'Contoh pemeriksaan menggunakan nama container yang dibentuk Containerlab dari nama lab pada topology.clab.yml.',
+    caveat: 'These checks use the container names that Containerlab derives from the lab name in topology.clab.yml.',
   },
 ]

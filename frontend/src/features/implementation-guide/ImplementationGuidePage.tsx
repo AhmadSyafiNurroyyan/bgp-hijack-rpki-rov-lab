@@ -46,7 +46,7 @@ export function ImplementationGuidePage() {
                 className={`guide-nav__item${section.id === selected.id ? ' guide-nav__item--active' : ''}`}
                 onClick={() => { setSelectedId(section.id); setCopied(false); setCopyError(null) }}
               >
-                <span>{section.title}</span><small>{section.source.split(' · ')[0]}</small>
+                <span>{section.title}</span>
               </button>
             ))}
             {!filtered.length && <StateMessage kind="empty" compact title="No matching topics" />}
@@ -59,7 +59,6 @@ export function ImplementationGuidePage() {
             <div className="guide-body">
               {selected.body.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
             </div>
-            <p className="guide-source">Source: <code>{selected.source}</code></p>
             {selected.code && (
               <div className="guide-code">
                 <div className="guide-code__header">
@@ -77,7 +76,7 @@ export function ImplementationGuidePage() {
           </Panel>
           <div className="guide-disclaimer">
             <strong>Isolated learning environment</strong>
-            <span>Repository configurations and address ranges belong to this simulation. Do not apply them directly to a production network.</span>
+            <p>Repository configurations and address ranges belong to this simulation. Do not apply them directly to a production network.</p>
           </div>
         </article>
       </div>
