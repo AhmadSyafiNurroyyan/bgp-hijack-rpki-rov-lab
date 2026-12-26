@@ -1,4 +1,55 @@
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { ArrowUpRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { ApiError, api } from '../../lib/api'
+import type { Topology } from '../../types/api'
+
+const NetworkTopologyCanvas = lazy(() => import('../topology/NetworkTopologyCanvas').then((module) => ({ default: module.NetworkTopologyCanvas })))
+
+type TopologyLoadState =
+  | { kind: 'loading' }
+  | { kind: 'ready'; topology: Topology }
+  | { kind: 'error'; message: string }
+
+function WelcomeTopology() {
+  const [state, setState] = useState<TopologyLoadState>({ kind: 'loading' })
+
+  useEffect(() => {
+    let active = true
+    api.topology().then(
+      (topology) => {
+        if (active) setState({ kind: 'ready', topology })
+      },
+      (error: unknown) => {
+        if (active) {
+          setState({
+            kind: 'error',
+            message: error instanceof ApiError
+              ? error.message
+              : 'The topology response could not be read. Check the local API, then reload this page.',
+          })
+        }
+      },
+    )
+    return () => {
+      active = false
+    }
+  }, [])
+
+  return (
+    <div className={`welcome-hero__map${state.kind === 'ready' ? '' : ' welcome-hero__map--state'}`}>
+      {state.kind === 'ready' ? (
+        <Suspense fallback={<p className="welcome-topology-state" role="status">Loading network topology...</p>}>
+          <NetworkTopologyCanvas topology={state.topology} status={null} decorative />
+        </Suspense>
+      ) : (
+        <p className="welcome-topology-state" role="status">
+          {state.kind === 'loading' ? 'Loading network topology...' : `Network topology unavailable: ${state.message}`}
+        </p>
+      )}
+    </div>
+  )
+}
 
 export function WelcomePage() {
   return (
@@ -9,13 +60,16 @@ export function WelcomePage() {
           <span>BGP64 Lab</span>
         </a>
         <div className="welcome-screen__links">
-          <a href="https://github.com/AhmadSyafiNurroyyan/bgp-hijack-rpki-rov-lab" target="_blank" rel="noreferrer">GitHub</a>
-          <Link to="/app/overview">Open dashboard</Link>
+          <a href="https://github.com/AhmadSyafiNurroyyan/bgp-hijack-rpki-rov-lab" target="_blank" rel="noreferrer">
+            GitHub <ArrowUpRight size={18} aria-hidden="true" />
+          </a>
+          <Link to="/app/overview">
+            Open dashboard <ArrowUpRight size={18} aria-hidden="true" />
+          </Link>
         </div>
       </div>
       <section className="welcome-hero" aria-labelledby="welcome-title">
         <div className="welcome-content">
-          <p className="welcome-content__kicker">A hands-on network lab</p>
           <h1 id="welcome-title">Trace a route. Test the policy. See what changes.</h1>
           <p className="welcome-content__summary">
             Explore BGP prefix hijacking, RPKI Route Origin Validation, and IPv6 connectivity through DNS64 and NAT64 in an isolated Containerlab environment.
@@ -25,31 +79,8 @@ export function WelcomePage() {
             <Link className="button button--quiet welcome-content__guide" to="/app/implementation-guide">Read the implementation guide</Link>
           </div>
         </div>
-        <aside className="welcome-visual" aria-label="Prefix announcements configured in this lab">
-          <div className="welcome-visual__heading">
-            <span>Prefix announcements</span>
-            <span>Lab configuration</span>
-          </div>
-          <article className="prefix-example">
-            <div><span>Origin</span><code>AS65010</code></div>
-            <strong>203.0.113.0/24</strong>
-            <p>Authorized origin prefix</p>
-          </article>
-          <div className="prefix-comparison" aria-hidden="true"><span /></div>
-          <article className="prefix-example prefix-example--specific">
-            <div><span>Hijacker</span><code>AS65020</code></div>
-            <strong>203.0.113.0/25</strong>
-            <p>More-specific announcement</p>
-          </article>
-          <p className="welcome-visual__note">Observed outcomes depend on the selected scenario and the validator’s ROV policy.</p>
-        </aside>
+        <WelcomeTopology />
       </section>
-      <footer className="welcome-footer">
-        <span>BGP hijacking</span>
-        <span>RPKI ROV</span>
-        <span>DNS64</span>
-        <span>NAT64</span>
-      </footer>
     </main>
   )
 }
