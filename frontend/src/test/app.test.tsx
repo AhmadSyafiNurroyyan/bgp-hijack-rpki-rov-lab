@@ -11,6 +11,7 @@ describe('dashboard navigation', () => {
     const user = userEvent.setup()
 
     expect(screen.getByRole('heading', { name: 'Trace a route. Test the policy. See what changes.' })).toBeVisible()
+    expect(await screen.findByText(/Network topology unavailable:/)).toBeVisible()
     await user.click(screen.getByRole('link', { name: 'Get started' }))
 
     const navigation = await screen.findByRole('navigation', { name: 'Primary navigation' })
