@@ -67,7 +67,7 @@ function EvidencePanel({ scenario }: { scenario: ScenarioResult | null }) {
       {evidence?.dns64_aaaa && <EvidenceValue label="DNS64 AAAA" value={evidence.dns64_aaaa} />}
       {!hasEvidence && <StateMessage kind="empty" title="No additional evidence was recorded" compact />}
       <div className="assertion-note">
-        <CircleAlert size={15} aria-hidden="true" />
+        <CircleAlert size={18} aria-hidden="true" />
         <span>Scenario status comes from the runner. The pytest assertion suite is separate and is <strong>Not verified</strong> for an individual run.</span>
       </div>
     </div>
@@ -102,7 +102,7 @@ export function ExperimentsPage() {
           disabled={!backendConnected || !labRunning || isBusy}
           onClick={() => void runOperation({ action: 'reset' })}
         >
-          <RotateCcw size={15} aria-hidden="true" /> Reset to baseline
+          <RotateCcw size={18} aria-hidden="true" /> Reset to baseline
         </button>
       </header>
 
@@ -165,7 +165,7 @@ export function ExperimentsPage() {
             title={`${selected.id} · ${selected.title}`}
             action={(
               <button type="button" className="button button--primary" disabled={!backendConnected || !labRunning || isBusy} onClick={() => void runSelected()}>
-                <FlaskConical size={16} aria-hidden="true" /> {selectedBusy ? 'Running…' : `Run ${selected.id}`}
+                <FlaskConical size={18} aria-hidden="true" /> {selectedBusy ? 'Running…' : `Run ${selected.id}`}
               </button>
             )}
           >

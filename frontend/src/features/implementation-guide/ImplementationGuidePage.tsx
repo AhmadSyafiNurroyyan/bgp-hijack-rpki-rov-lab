@@ -34,7 +34,7 @@ export function ImplementationGuidePage() {
       <div className="guide-layout">
         <Panel title="Topics">
           <label className="guide-search">
-            <Search size={16} aria-hidden="true" />
+            <Search size={18} aria-hidden="true" />
             <span className="sr-only">Search guide topics</span>
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search topics…" />
           </label>
@@ -65,7 +65,7 @@ export function ImplementationGuidePage() {
                 <div className="guide-code__header">
                   <span>{selected.codeSource}</span>
                   <button type="button" className="button button--quiet button--small" onClick={() => void copySnippet()}>
-                    {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                    {copied ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
                     {copied ? 'Copied' : 'Copy snippet'}
                   </button>
                 </div>
