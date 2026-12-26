@@ -1,4 +1,4 @@
-# BGP ROV Lab dashboard
+# BGP64 Lab dashboard
 
 The React dashboard provides Overview, Lab Control, Topology, Experiments, and Implementation Guide pages for the local Containerlab project.
 

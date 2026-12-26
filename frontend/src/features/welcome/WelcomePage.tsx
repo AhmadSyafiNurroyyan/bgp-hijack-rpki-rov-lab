@@ -4,9 +4,9 @@ export function WelcomePage() {
   return (
     <main className="welcome-screen">
       <div className="welcome-screen__top">
-        <a className="welcome-brand" href="/" aria-label="BGP ROV Lab home">
+        <a className="welcome-brand" href="/" aria-label="BGP64 Lab home">
           <img src="/assets/logo.webp" alt="" />
-          <span>BGP ROV Lab</span>
+          <span>BGP64 Lab</span>
         </a>
         <div className="welcome-screen__links">
           <a href="https://github.com/AhmadSyafiNurroyyan/bgp-hijack-rpki-rov-lab" target="_blank" rel="noreferrer">GitHub</a>

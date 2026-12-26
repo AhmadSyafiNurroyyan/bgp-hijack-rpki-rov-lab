@@ -32,7 +32,7 @@
   --radius-sm: 5px;
   --radius-md: 9px;
   --radius-lg: 13px;
-  --sidebar-width: 248px;
+  --sidebar-width: 300px;
   --mono: "Geist Mono Variable", Consolas, "Courier New", monospace;
   --danger-button-text: #121412;
   --deep-olive: #3b491e;
@@ -99,7 +99,6 @@ code { font-size: 12px; }
   width: var(--sidebar-width);
   padding: 22px 15px 16px;
   background: var(--surface);
-  border-right: 1px solid var(--border);
 }
 
 .brand {
@@ -111,15 +110,15 @@ code { font-size: 12px; }
 }
 
 .brand__logo {
-  width: 43px;
-  height: 43px;
+  width: 48px;
+  height: 48px;
   object-fit: contain;
   border-radius: var(--radius-sm);
   background: var(--logo-backdrop);
 }
 
 .brand__copy { display: grid; gap: 3px; }
-.brand__copy strong { font-size: 16px; letter-spacing: -0.02em; }
+.brand__copy strong { font-size: 20px; letter-spacing: -0.02em; }
 .brand__copy span { color: var(--muted); font-size: 12px; line-height: 1.5; }
 .sidebar__close, .mobile-menu { display: none !important; }
 
@@ -128,6 +127,8 @@ code { font-size: 12px; }
   gap: 5px;
   padding-top: 21px;
 }
+
+.sidebar__exit { margin-top: auto; }
 
 .nav-link {
   position: relative;
@@ -177,7 +178,8 @@ code { font-size: 12px; }
   align-items: center;
   justify-content: space-between;
   padding: 0 30px;
-  background: var(--bg);
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 12%);
 }
 
 .topbar__breadcrumb { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
@@ -640,7 +642,7 @@ p { text-align: justify; hyphens: auto; text-align-last: left; }
 }
 
 @media (max-width: 960px) {
-  :root { --sidebar-width: 220px; }
+  :root { --sidebar-width: 280px; }
   .page-content { padding: 24px 20px; }
   .overview-grid { grid-template-columns: minmax(0, 1fr); }
   .topology-layout { grid-template-columns: minmax(0, 1fr); }
@@ -651,9 +653,9 @@ p { text-align: justify; hyphens: auto; text-align-last: left; }
 }
 
 @media (max-width: 680px) {
-  :root { --sidebar-width: 265px; }
-  .sidebar { width: 265px; align-items: stretch !important; transform: translateX(-100%); transition: transform 170ms ease; box-shadow: var(--shadow-overlay); }
-  .app-shell[data-sidebar-collapsed="true"] .sidebar { width: 265px; }
+  :root { --sidebar-width: min(300px, 85vw); }
+  .sidebar { width: min(300px, 85vw); align-items: stretch !important; transform: translateX(-100%); transition: transform 170ms ease; box-shadow: var(--shadow-overlay); }
+  .app-shell[data-sidebar-collapsed="true"] .sidebar { width: min(300px, 85vw); }
   .sidebar--open { transform: translateX(0); }
   .sidebar__close, .mobile-menu { display: inline-grid !important; }
   .brand { justify-content: flex-start !important; }
