@@ -1,8 +1,9 @@
 import { Suspense, useState } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet } from 'react-router-dom'
 import {
   BookOpenText,
   LayoutDashboard,
+  LogOut,
   Menu,
   Network,
   ServerCog,
@@ -51,7 +52,7 @@ export function AppShell() {
         <div className="brand">
           <img src="/assets/logo.webp" alt="" className="brand__logo" />
           <div className="brand__copy">
-            <strong>BGP ROV Lab</strong>
+            <strong>BGP64 Lab</strong>
             <span>BGP hijacking, RPKI ROV, DNS64, and NAT64.</span>
           </div>
           <button className="icon-button sidebar__close" type="button" onClick={() => setMobileOpen(false)} aria-label="Close navigation">
@@ -74,6 +75,10 @@ export function AppShell() {
             </NavLink>
           ))}
         </nav>
+        <Link className="nav-link sidebar__exit" to="/" aria-label="Back to homepage" title="Back to homepage">
+          <LogOut size={20} aria-hidden="true" />
+          <span>Back to homepage</span>
+        </Link>
       </aside>
 
       {mobileOpen && <button className="sidebar-scrim" type="button" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
