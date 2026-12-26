@@ -1,0 +1,2 @@
+Icons: Affinity symbol set by ecceman, https://github.com/ecceman/affinity
+Released under the Unlicense (public domain). Recolored per AS and renamed by node id.

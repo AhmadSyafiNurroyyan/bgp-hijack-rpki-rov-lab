@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Clock3, RefreshCw, Router, Server, ShieldCheck } from 'lucide-react'
+import { ArrowUpRight, Clock3, Network, RefreshCw, Router, Server, ServerCog, ShieldCheck } from 'lucide-react'
 import { useDashboard } from '../../app/useDashboard'
 import { PageIntro } from '../../components/ui/PageIntro'
 import { Panel } from '../../components/ui/Panel'
@@ -7,10 +7,23 @@ import { StateMessage } from '../../components/ui/StateMessage'
 import { StatusPill } from '../../components/ui/StatusPill'
 
 const LAB_FACTS = [
-  { value: 10, label: 'nodes' },
-  { value: 4, label: 'AS' },
-  { value: 4, label: 'configured eBGP sessions' },
-  { value: 8, label: 'scenarios' },
+  { value: 10, label: 'nodes', note: 'Routers, servers, clients, RPKI validator' },
+  { value: 4, label: 'AS', note: 'ISP, origin, hijacker, validator' },
+  { value: 4, label: 'eBGP sessions', note: 'Between the four routers' },
+  { value: 8, label: 'scenarios', note: 'S0 to S4b' },
+]
+
+const NODE_IDS = [
+  'router-isp',
+  'router-origin',
+  'web-server-origin',
+  'router-hijacker',
+  'decoy-target',
+  'router-validator',
+  'rpki-server',
+  'gateway-nat64-dns64',
+  'client-v6',
+  'client-dualstack',
 ]
 
 function formatTime(value: string | null | undefined) {
@@ -42,13 +55,30 @@ export function OverviewPage() {
         )}
       />
 
-      <section className="fact-strip" aria-label="Lab facts">
-        {LAB_FACTS.map((fact) => (
-          <div className="fact-strip__item" key={fact.label}>
-            <strong>{fact.value ?? '—'}</strong>
-            <span>{fact.label}</span>
+      <section className="glance" aria-label="Lab facts">
+        <div className="glance__facts">
+          {LAB_FACTS.map((fact) => (
+            <div key={fact.label}>
+              <strong>{fact.value}</strong>
+              <span>{fact.label}</span>
+              <small>{fact.note}</small>
+            </div>
+          ))}
+        </div>
+        <div className="marquee">
+          <div className="marquee__track">
+            {[false, true].map((copy) => (
+              <ul key={String(copy)} aria-hidden={copy || undefined}>
+                {NODE_IDS.map((id) => (
+                  <li key={id}>
+                    <img src={`/assets/icons/${id}.svg`} alt="" />
+                    {id}
+                  </li>
+                ))}
+              </ul>
+            ))}
           </div>
-        ))}
+        </div>
       </section>
 
       <div className="overview-grid">
@@ -141,20 +171,24 @@ export function OverviewPage() {
         </Panel>
       </div>
 
-      <Panel title="Lab topology">
-        <img
-          className="overview-topology-image"
-          src="/assets/topology.png"
-          alt="Static topology reference showing the lab's four autonomous systems and ten nodes"
-        />
-      </Panel>
+      <section className="overview-map">
+        <h2>Lab topology</h2>
+        <div className="overview-map__viewport" role="region" aria-label="Lab topology diagram" tabIndex={0}>
+          <img className="overview-map__light" src="/assets/topology-light.webp" alt="Lab topology with four autonomous systems and ten nodes" />
+          <img className="overview-map__dark" src="/assets/topology-dark.webp" alt="Lab topology with four autonomous systems and ten nodes" />
+        </div>
+      </section>
 
       <div className="overview-shortcuts">
         <Link className="shortcut-link" to="/app/lab-control">
+          <ServerCog className="shortcut-link__icon" aria-hidden="true" />
+          <ArrowUpRight className="shortcut-link__arrow" aria-hidden="true" />
           <strong>Control the lab</strong>
           <span>Build, deploy, stop, or clean the local lab.</span>
         </Link>
         <Link className="shortcut-link" to="/app/lab-experiments">
+          <Network className="shortcut-link__icon" aria-hidden="true" />
+          <ArrowUpRight className="shortcut-link__arrow" aria-hidden="true" />
           <strong>Explore Lab Experiments</strong>
           <span>Inspect the topology, select a node, and run a scenario.</span>
         </Link>
