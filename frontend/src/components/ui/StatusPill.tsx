@@ -35,7 +35,7 @@ export function StatusPill({ value }: { value: string | null | undefined }) {
           : CircleDashed
   return (
     <span className={`status-pill status-pill--${status}`}>
-      <Icon aria-hidden="true" size={14} className={status === 'running' || status === 'queued' ? 'spin' : ''} />
+      <Icon aria-hidden="true" size={18} className={status === 'running' || status === 'queued' ? 'spin' : ''} />
       {LABELS[status] || value}
     </span>
   )

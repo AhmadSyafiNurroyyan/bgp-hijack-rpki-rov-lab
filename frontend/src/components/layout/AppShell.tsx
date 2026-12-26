@@ -80,7 +80,7 @@ export function AppShell() {
       <div className="app-main">
         <header className="topbar">
           <button className="icon-button sidebar-toggle" type="button" onClick={toggleNavigation} aria-label="Toggle navigation" aria-expanded={mobileOpen || !collapsed}>
-            <Menu size={19} />
+            <Menu size={18} />
           </button>
           <div className="topbar__actions">
             <ThemeToggle theme={theme} onToggle={toggleTheme} />

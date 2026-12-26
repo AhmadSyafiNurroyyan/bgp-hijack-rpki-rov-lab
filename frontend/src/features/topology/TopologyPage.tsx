@@ -72,11 +72,11 @@ function stateByNode(status: LabStatus | null) {
 }
 
 function KindIcon({ kind }: { kind: string }) {
-  if (kind === 'router') return <Router size={19} aria-hidden="true" />
-  if (kind === 'server' || kind === 'gateway') return <Server size={19} aria-hidden="true" />
-  if (kind === 'rpki') return <ShieldCheck size={19} aria-hidden="true" />
-  if (kind === 'client') return <Smartphone size={19} aria-hidden="true" />
-  return <CircleHelp size={19} aria-hidden="true" />
+  if (kind === 'router') return <Router size={18} aria-hidden="true" />
+  if (kind === 'server' || kind === 'gateway') return <Server size={18} aria-hidden="true" />
+  if (kind === 'rpki') return <ShieldCheck size={18} aria-hidden="true" />
+  if (kind === 'client') return <Smartphone size={18} aria-hidden="true" />
+  return <CircleHelp size={18} aria-hidden="true" />
 }
 
 function GroupNode({ data }: NodeProps<Node<GroupNodeData>>) {

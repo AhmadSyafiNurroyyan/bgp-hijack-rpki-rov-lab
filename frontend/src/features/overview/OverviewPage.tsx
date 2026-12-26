@@ -37,7 +37,7 @@ export function OverviewPage() {
         title="Overview"
         action={(
           <button type="button" className="button button--secondary" onClick={() => void refresh()}>
-            <RefreshCw size={16} aria-hidden="true" /> Refresh
+            <RefreshCw size={18} aria-hidden="true" /> Refresh
           </button>
         )}
       />
@@ -69,7 +69,7 @@ export function OverviewPage() {
               </div>
               <div className="runtime-details">
                 <div className="runtime-detail runtime-detail--primary">
-                  <Router size={17} aria-hidden="true" />
+                  <Router size={18} aria-hidden="true" />
                   <span>BGP peers</span>
                   {status.value.bgp_peers.state === 'unavailable'
                     ? <strong className="runtime-value runtime-value--unavailable">Unavailable</strong>
@@ -78,12 +78,12 @@ export function OverviewPage() {
                       </strong>}
                 </div>
                 <div className="runtime-detail">
-                  <ShieldCheck size={17} aria-hidden="true" />
+                  <ShieldCheck size={18} aria-hidden="true" />
                   <span>RTR connection</span>
                   <StatusPill value={status.value.rtr.state} />
                 </div>
                 <div className="runtime-detail">
-                  <Server size={17} aria-hidden="true" />
+                  <Server size={18} aria-hidden="true" />
                   <span>Routinator service</span>
                   <StatusPill value={status.value.routinator_state} />
                 </div>
@@ -109,7 +109,7 @@ export function OverviewPage() {
             <>
               <div className="latest-run">
                 <div>
-                  <span className="latest-run__id"><Clock3 size={15} aria-hidden="true" /> Run {latest.value.run_id}</span>
+                  <span className="latest-run__id"><Clock3 size={18} aria-hidden="true" /> Run {latest.value.run_id}</span>
                   <StatusPill value={latest.value.status} />
                 </div>
                 <strong>{latest.value.scenarios.length} scenarios recorded</strong>

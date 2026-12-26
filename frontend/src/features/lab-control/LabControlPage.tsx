@@ -73,14 +73,14 @@ export function LabControlPage() {
             <span className="action-row__icon"><Box size={18} aria-hidden="true" /></span>
             <div><h3>Build image</h3><p>Run <code>make build</code> to create the lab-tools image.</p></div>
             <button type="button" className="button button--primary" disabled={!canRunLifecycle} onClick={() => void submit({ action: 'build' })}>
-              <Box size={16} aria-hidden="true" /> Build
+              <Box size={18} aria-hidden="true" /> Build
             </button>
           </article>
           <article className="action-row">
             <span className="action-row__icon"><Play size={18} aria-hidden="true" /></span>
             <div><h3>Deploy lab</h3><p>Run <code>make up</code> to build the image and deploy the topology.</p></div>
             <button type="button" className="button button--primary" disabled={!canRunLifecycle || labRunning} onClick={() => void submit({ action: 'up' })}>
-              <Play size={16} aria-hidden="true" /> Up
+              <Play size={18} aria-hidden="true" /> Up
             </button>
           </article>
           <article className="action-row">
@@ -96,7 +96,7 @@ export function LabControlPage() {
                 confirmLabel: 'Destroy lab',
                 action: { action: 'down' },
               })}
-            ><CircleStop size={16} aria-hidden="true" /> Down</button>
+            ><CircleStop size={18} aria-hidden="true" /> Down</button>
           </article>
           <article className="action-row">
             <span className="action-row__icon"><Trash2 size={18} aria-hidden="true" /></span>
@@ -111,7 +111,7 @@ export function LabControlPage() {
                 confirmLabel: 'Clean output',
                 action: { action: 'clean' },
               })}
-            ><Trash2 size={16} aria-hidden="true" /> Clean</button>
+            ><Trash2 size={18} aria-hidden="true" /> Clean</button>
           </article>
         </div>
       </Panel>
@@ -156,7 +156,7 @@ export function LabControlPage() {
               )
             })}
           </div>
-          <p className="footnote"><AlertTriangle size={14} aria-hidden="true" /> ROV is an FRR policy. Routinator availability is controlled separately.</p>
+          <p className="footnote"><AlertTriangle size={18} aria-hidden="true" /> ROV is an FRR policy. Routinator availability is controlled separately.</p>
         </Panel>
 
         <Panel title="Routinator service">
