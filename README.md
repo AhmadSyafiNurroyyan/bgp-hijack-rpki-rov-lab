@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/dashboard/homepage.PNG" width="920" alt="BGP64 Lab homepage">
+  <img src="docs/assets/dashboard/homepage.png" width="920" alt="BGP64 Lab homepage">
 </p>
 
 <h1 align="center">BGP Hijack, RPKI ROV and NAT64/DNS64 Lab</h1>

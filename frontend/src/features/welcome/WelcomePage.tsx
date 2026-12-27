@@ -62,7 +62,7 @@ export function WelcomePage() {
       </div>
       <section className="welcome-hero" aria-labelledby="welcome-title">
         <div className="welcome-content">
-          <h1 id="welcome-title">Trace a route. Test the policy. See what changes.</h1>
+          <h1 id="welcome-title">Trace a route. Test the policy.{' '}<br />See what changes.</h1>
           <p className="welcome-content__summary">
             Explore BGP prefix hijacking, RPKI Route Origin Validation, and IPv6 connectivity through DNS64 and NAT64 in an isolated Containerlab environment.
           </p>
