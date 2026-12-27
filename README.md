@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="frontend/public/assets/logo.webp" width="96" alt="BGP64 Lab logo">
+  <img src="docs/assets/dashboard/homepage.PNG" width="920" alt="BGP64 Lab homepage">
 </p>
 
 <h1 align="center">BGP Hijack, RPKI ROV and NAT64/DNS64 Lab</h1>
@@ -19,13 +19,12 @@
 </p>
 
 <p align="center">
+  <a href="#dashboard-preview">Dashboard preview</a> |
   <a href="#quick-start">Quick start</a> |
   <a href="#technology-stack">Technology stack</a> |
   <a href="#project-structure">Project structure</a> |
   <a href="#documentation">Documentation</a>
 </p>
-
-> This is a real network lab, not a static dashboard mockup. Containerlab deploys Linux containers running FRRouting and supporting services. The dashboard reads runtime state through the local API.
 
 ## Overview
 
@@ -60,6 +59,22 @@ The runner covers eight scenarios. These are expected outcomes, not fabricated d
 | S4b      | Integrated IPv6/NAT64, ROV on  | Origin                |
 
 The `/25` announcement is deliberately specific to this simulation. It is not a recommendation for public Internet routing.
+
+## Dashboard preview
+
+The dashboard is the operational and educational interface for this lab. It covers the live topology, lab lifecycle, experiment runs, result evidence, and implementation guidance.
+
+| Overview | Lab Control |
+| :---: | :---: |
+| <img src="docs/assets/dashboard/overview.PNG" width="440" alt="Dashboard overview page"> | <img src="docs/assets/dashboard/labcontrol.PNG" width="440" alt="Lab control dashboard page"> |
+
+| Topology | Lab Experiments |
+| :---: | :---: |
+| <img src="docs/assets/dashboard/topology-canvas.png" width="440" alt="Interactive network topology canvas"> | <img src="docs/assets/dashboard/labexperiments.PNG" width="440" alt="Lab experiments dashboard page"> |
+
+<p align="center">
+  <img src="docs/assets/dashboard/implementationguide.PNG" width="920" alt="Implementation guide dashboard page">
+</p>
 
 ## Quick start
 
@@ -230,7 +245,7 @@ npm run build
 
 ## Scope and limitations
 
-- `make up` and `make test` require a Linux or WSL2 host with Docker, Containerlab, and `/dev/net/tun` available; commands in this README are not intended for Windows PowerShell directly.
+- `make up` and `make test` require a Linux or WSL2 host with Docker, Containerlab, and `/dev/net/tun` available. Commands in this README are not intended for Windows PowerShell directly.
 - The lab uses documentation prefixes and private ASNs. It does not route traffic to the public Internet.
 - The `/25` hijack is a controlled lab scenario. Most networks on the public Internet filter IPv4 prefixes longer than `/24`.
 - Local SLURM data feeds Routinator. It is not a production RPKI deployment.
