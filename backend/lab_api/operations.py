@@ -148,6 +148,26 @@ class OperationManager:
             env=environment,
         )
 
+    def _expire_stale_active(self) -> None:
+        if self._active_id is None:
+            return
+        active = self._operations[self._active_id]
+        if active["status"] not in ("queued", "running"):
+            return
+        started_at = active.get("started_at") or active["created_at"]
+        try:
+            reference = datetime.fromisoformat(started_at.replace("Z", "+00:00"))
+            elapsed = datetime.now(timezone.utc) - reference.astimezone(timezone.utc)
+        except (AttributeError, TypeError, ValueError):
+            return
+        timeout = ACTION_TIMEOUTS.get(active["action"], 300)
+        if elapsed.total_seconds() < timeout:
+            return
+        active["status"] = "failed"
+        active["finished_at"] = utc_now()
+        active["exit_code"] = None
+        active["error"] = f"Operation exceeded its {timeout}-second timeout"
+
     def submit(
         self,
         action: str,
@@ -220,6 +240,7 @@ class OperationManager:
             "session_id": session_id,
         }
         with self._lock:
+            self._expire_stale_active()
             if self._active_id is not None:
                 active = self._operations[self._active_id]
                 if active["status"] in ("queued", "running"):

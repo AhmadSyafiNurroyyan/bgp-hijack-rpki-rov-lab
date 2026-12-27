@@ -66,6 +66,37 @@ def test_api_rejects_unknown_fields_and_arbitrary_actions():
     ).status_code == 422
 
 
+def test_stale_running_operation_does_not_block_next_action():
+    manager = OperationManager(Path(__file__).resolve().parents[2], "bgp-rov-lab", executor=FakeExecutor())
+    stale_id = str(uuid.uuid4())
+    stale_started = (datetime.now(timezone.utc) - timedelta(seconds=30)).isoformat()
+    manager._operations[stale_id] = {
+        "id": stale_id,
+        "action": "cli",
+        "scenario_id": None,
+        "feature": None,
+        "enabled": None,
+        "status": "running",
+        "created_at": stale_started,
+        "started_at": stale_started,
+        "finished_at": None,
+        "exit_code": None,
+        "output": "",
+        "error": None,
+        "node_id": "router-isp",
+        "command_id": "bgp-summary",
+        "session_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    }
+    manager._active_id = stale_id
+
+    next_operation = manager.submit("cli", session_id="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", node_id="router-isp", command_id="bgp-summary")
+
+    stale = manager.get(stale_id, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+    assert stale["status"] == "failed"
+    assert stale["error"] == "Operation exceeded its 12-second timeout"
+    assert next_operation["status"] in ("queued", "running", "succeeded")
+
+
 def test_operation_reports_real_completion():
     client, executor = make_client()
     response = client.post(
