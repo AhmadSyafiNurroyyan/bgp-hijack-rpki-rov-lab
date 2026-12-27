@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -74,8 +75,11 @@ def get_lab_status(project_root: Path, lab_name: str) -> dict[str, Any]:
     else:
         lab_state = "not-deployed"
 
-    bgp = _get_bgp_peers(lab_name)
-    rtr = _get_rtr_status(lab_name)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        bgp_future = executor.submit(_get_bgp_peers, lab_name)
+        rtr_future = executor.submit(_get_rtr_status, lab_name)
+        bgp = bgp_future.result()
+        rtr = rtr_future.result()
     return {
         "available": True,
         "state": lab_state,
@@ -94,10 +98,15 @@ def get_lab_status(project_root: Path, lab_name: str) -> dict[str, Any]:
 def _get_bgp_peers(lab_name: str) -> dict[str, Any]:
     peers: list[dict[str, Any]] = []
     errors = []
-    for router in ("router-isp", "router-validator"):
-        output, error = _run_readonly(
-            ["docker", "exec", f"clab-{lab_name}-{router}", "vtysh", "-c", "show bgp summary json"]
-        )
+
+    def read_router(router: str) -> tuple[str, tuple[str | None, str | None]]:
+        command = ["docker", "exec", f"clab-{lab_name}-{router}", "vtysh", "-c", "show bgp summary json"]
+        return router, _run_readonly(command)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        router_results = executor.map(read_router, ("router-isp", "router-validator"))
+
+    for router, (output, error) in router_results:
         if error:
             errors.append(f"{router}: {error}")
             continue

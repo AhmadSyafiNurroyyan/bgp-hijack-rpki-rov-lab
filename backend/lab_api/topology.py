@@ -121,8 +121,8 @@ def load_topology(project_root: Path) -> dict[str, Any]:
             or item["interface"] == endpoints[1].split(":", 1)[1]
         ]
         subnet = _shared_subnet(edge_addresses)
-        label = "RTR · TCP 3323" if edge_type == "rtr" else (
-            f"eBGP · {subnet}" if edge_type == "ebgp" and subnet else (
+        label = "RTR, TCP 3323" if edge_type == "rtr" else (
+            f"eBGP, {subnet}" if edge_type == "ebgp" and subnet else (
                 "eBGP" if edge_type == "ebgp" else subnet or "Lab link"
             )
         )
