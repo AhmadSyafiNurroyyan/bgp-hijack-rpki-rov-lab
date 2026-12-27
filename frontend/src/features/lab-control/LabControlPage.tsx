@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertTriangle, Box, CircleStop, Play, Trash2 } from 'lucide-react'
+import { AlertTriangle, Box, CircleStop, Play, Router, Trash2 } from 'lucide-react'
 import { useDashboard } from '../../app/useDashboard'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { PageIntro } from '../../components/ui/PageIntro'
@@ -22,6 +22,8 @@ const COMPONENTS = [
   { key: 'nat64', title: 'NAT64', detail: 'Stop or start Tayga. Its TUN interface remains when Tayga is stopped.' },
 ] as const
 
+const FRR_ROUTER_IDS = new Set(['router-isp', 'router-origin', 'router-hijacker', 'router-validator'])
+
 export function LabControlPage() {
   const { backendConnected, status, controlState, operation, runOperation } = useDashboard()
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
@@ -29,6 +31,23 @@ export function LabControlPage() {
   const labRunning = status.value?.state === 'running'
   const labExists = status.value?.state === 'running' || status.value?.state === 'partial' || status.value?.state === 'stopped'
   const routinatorState = status.value?.nodes.find((node) => node.id === 'rpki-server')?.state
+  const runtimeNodes = status.value?.available ? status.value.nodes : []
+  const frrRouters = runtimeNodes.filter((node) => FRR_ROUTER_IDS.has(node.id))
+  const runningFrrRouters = frrRouters.filter((node) => node.state === 'running').length
+  const establishedSessions = new Set(
+    (status.value?.bgp_peers.peers || []).flatMap((peer) =>
+      peer.remote_as !== undefined && peer.remote_as !== null && peer.state.toLowerCase() === 'established'
+        ? [`${Math.min(peer.local_as, peer.remote_as)}-${Math.max(peer.local_as, peer.remote_as)}`]
+        : [],
+    ),
+  ).size
+  const observedSessions = new Set(
+    (status.value?.bgp_peers.peers || []).flatMap((peer) =>
+      peer.remote_as !== undefined && peer.remote_as !== null
+        ? [`${Math.min(peer.local_as, peer.remote_as)}-${Math.max(peer.local_as, peer.remote_as)}`]
+        : [],
+    ),
+  ).size
 
   async function submit(action: OperationRequest) {
     setConfirmation(null)
@@ -45,14 +64,41 @@ export function LabControlPage() {
       />
 
       <div className="control-state-bar">
-        <div>
+        <div className="control-state-bar__summary">
           <div className="control-state-bar__main">
             <StatusPill value={status.value?.state || 'unavailable'} />
             <span>{status.value ? `${status.value.nodes.filter((node) => node.state === 'running').length} of ${status.value.nodes.length} containers running` : 'Runtime status unavailable'}</span>
           </div>
+          <span className="source-note">Runtime is read from Docker. FRR peers are queried with vtysh.</span>
+        </div>
+        <div className="control-runtime-proof" aria-label="Live container and FRRouting status">
+          <div className="control-runtime-proof__item">
+            <Box size={17} aria-hidden="true" />
+            <div>
+              <strong>Containerlab and Docker</strong>
+              <span>
+                {status.value?.available
+                  ? `${runtimeNodes.filter((node) => node.state === 'running').length} Docker containers reported running`
+                  : 'Container runtime unavailable'}
+              </span>
+            </div>
+          </div>
+          <div className="control-runtime-proof__item">
+            <Router size={17} aria-hidden="true" />
+            <div>
+              <strong>FRRouting (FRR)</strong>
+              <span>
+                {!status.value?.available
+                  ? 'FRR runtime status unavailable'
+                  : status.value.bgp_peers.state === 'unavailable'
+                    ? `${runningFrrRouters} of ${frrRouters.length} FRR routers running. BGP peer status unavailable.`
+                    : `${runningFrrRouters} of ${frrRouters.length} FRR routers running. ${establishedSessions} Established of ${observedSessions} observed BGP sessions.`}
+              </span>
+            </div>
+          </div>
         </div>
         {isBusy ? (
-          <div className="operation-inline"><StatusPill value={operation.status} /><span>{operation.action}{operation.scenario_id ? ` · ${operation.scenario_id}` : ''}</span></div>
+          <div className="operation-inline"><StatusPill value={operation.status} /><span>{operation.action}{operation.scenario_id ? `: ${operation.scenario_id}` : ''}</span></div>
         ) : null}
       </div>
 
@@ -188,7 +234,7 @@ export function LabControlPage() {
         {operation ? (
           <div className="operation-detail">
             <div className="operation-detail__header">
-              <div><strong>{operation.action}{operation.scenario_id ? ` · ${operation.scenario_id}` : ''}</strong><span>{operation.id}</span></div>
+              <div><strong>{operation.action}{operation.scenario_id ? `: ${operation.scenario_id}` : ''}</strong><span>{operation.id}</span></div>
               <StatusPill value={operation.status} />
             </div>
             {operation.error && <StateMessage kind="error" compact title="Operation failed" detail={operation.error} />}

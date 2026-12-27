@@ -1,59 +1,51 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
-import { ArrowUpRight } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { ArrowUpRight, Pause, Play } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { ApiError, api } from '../../lib/api'
-import type { Topology } from '../../types/api'
 
-const NetworkTopologyCanvas = lazy(() => import('../topology/NetworkTopologyCanvas').then((module) => ({ default: module.NetworkTopologyCanvas })))
-
-type TopologyLoadState =
-  | { kind: 'loading' }
-  | { kind: 'ready'; topology: Topology }
-  | { kind: 'error'; message: string }
-
-function WelcomeTopology() {
-  const [state, setState] = useState<TopologyLoadState>({ kind: 'loading' })
-
-  useEffect(() => {
-    let active = true
-    api.topology().then(
-      (topology) => {
-        if (active) setState({ kind: 'ready', topology })
-      },
-      (error: unknown) => {
-        if (active) {
-          setState({
-            kind: 'error',
-            message: error instanceof ApiError
-              ? error.message
-              : 'The topology response could not be read. Check the local API, then reload this page.',
-          })
-        }
-      },
-    )
-    return () => {
-      active = false
-    }
-  }, [])
-
-  return (
-    <div className={`welcome-hero__map${state.kind === 'ready' ? '' : ' welcome-hero__map--state'}`}>
-      {state.kind === 'ready' ? (
-        <Suspense fallback={<p className="welcome-topology-state" role="status">Loading network topology...</p>}>
-          <NetworkTopologyCanvas topology={state.topology} status={null} decorative />
-        </Suspense>
-      ) : (
-        <p className="welcome-topology-state" role="status">
-          {state.kind === 'loading' ? 'Loading network topology...' : `Network topology unavailable: ${state.message}`}
-        </p>
-      )}
-    </div>
-  )
+function prefersReducedMotion() {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 export function WelcomePage() {
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const autoPlay = !prefersReducedMotion()
+  const [motionPlaying, setMotionPlaying] = useState(autoPlay)
+
+  const toggleMotion = () => {
+    const video = videoRef.current
+    if (!video) return
+    if (video.paused) {
+      void video.play().then(
+        () => setMotionPlaying(true),
+        () => setMotionPlaying(false),
+      )
+    } else {
+      video.pause()
+      setMotionPlaying(false)
+    }
+  }
+
   return (
     <main className="welcome-screen">
+      <video
+        ref={videoRef}
+        className="welcome-screen__video"
+        autoPlay={autoPlay}
+        muted
+        loop
+        playsInline
+        preload="metadata"
+        aria-hidden="true"
+        tabIndex={-1}
+        onPlay={() => setMotionPlaying(true)}
+        onPause={() => setMotionPlaying(false)}
+        onError={() => setMotionPlaying(false)}
+      >
+        <source src="/assets/motion-homepage.mp4" type="video/mp4" />
+      </video>
+      <div className="welcome-screen__scrim" aria-hidden="true" />
       <div className="welcome-screen__top">
         <a className="welcome-brand" href="/" aria-label="BGP64 Lab home">
           <img src="/assets/logo.webp" alt="" />
@@ -79,8 +71,18 @@ export function WelcomePage() {
             <Link className="button button--quiet welcome-content__guide" to="/app/implementation-guide">Read the implementation guide</Link>
           </div>
         </div>
-        <WelcomeTopology />
       </section>
+      <button
+        className="welcome-motion-toggle welcome-motion-toggle--floating"
+        type="button"
+        aria-label={motionPlaying ? 'Pause background motion' : 'Play background motion'}
+        aria-pressed={motionPlaying}
+        onClick={toggleMotion}
+      >
+        {motionPlaying
+          ? <Pause size={17} aria-hidden="true" />
+          : <Play size={17} aria-hidden="true" />}
+      </button>
     </main>
   )
 }

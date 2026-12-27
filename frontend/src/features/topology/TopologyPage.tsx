@@ -73,7 +73,7 @@ function NodeInspector({ node }: { node: LabNodeData }) {
       </div>
       <div className="detail-section cli-section">
         <h4>Read-only CLI</h4>
-        <p>Select a command to run it once on this node. Commands are fixed by the backend; free-form input is not accepted.</p>
+        <p>Select a command to run it once on this node. Commands are fixed by the backend. Free-form input is not accepted.</p>
         {!backendConnected && <StateMessage kind="unavailable" title="Local API unavailable" detail="Start the backend to load and run commands." compact />}
         {node.runtimeStatus !== 'running' && backendConnected && (
           <p className="cli-disabled-reason">This node must be running before a command can run.</p>
@@ -156,7 +156,7 @@ export function LabExperimentsPage() {
             <StateMessage
               kind="unavailable"
               title="Static map from the repository. Live status unavailable."
-              detail={staticErrors.join(' · ')}
+              detail={staticErrors.join(' ')}
               compact
             />
           ) : status.error ? (
@@ -173,10 +173,15 @@ export function LabExperimentsPage() {
                   {activeScenario && (
                     <div className="canvas-operation" role="status" aria-live="polite">
                       <StatusPill value={operation.status} />
-                      <span>{operation.scenario_id} is running · preparing the lab and collecting evidence</span>
+                      <span>{operation.scenario_id} is running. Preparing the lab and collecting evidence.</span>
                     </div>
                   )}
                   <NetworkTopologyCanvas topology={data} status={liveStatus} onNodeSelect={setSelectedId} />
+                  <div className="topology-legend" role="group" aria-label="Link types">
+                    <span><i className="legend-line legend-line--ebgp" aria-hidden="true" />eBGP session</span>
+                    <span><i className="legend-line" aria-hidden="true" />Internal/data link</span>
+                    <span><i className="legend-line legend-line--rtr" aria-hidden="true" />RTR session</span>
+                  </div>
                 </>
               ) : (
                 <div className="topology-mobile-node-list">
@@ -195,7 +200,7 @@ export function LabExperimentsPage() {
                               key={node.id}
                               onClick={() => setSelectedId(node.id)}
                             >
-                              <img src={`/assets/icons/${node.id}.svg`} alt="" />
+                              <img src={`/assets/cisco-icons/${node.id}.svg`} alt="" />
                               <span><strong>{node.label}</strong><small>{node.connections.length ? `Connects to ${node.connections.join(', ')}` : 'No declared connections.'}</small></span>
                             </button>
                           )
@@ -215,7 +220,7 @@ export function LabExperimentsPage() {
                             key={node.id}
                             onClick={() => setSelectedId(node.id)}
                           >
-                            <img src={`/assets/icons/${node.id}.svg`} alt="" />
+                            <img src={`/assets/cisco-icons/${node.id}.svg`} alt="" />
                             <span><strong>{node.label}</strong><small>{node.connections.length ? `Connects to ${node.connections.join(', ')}` : 'No declared connections.'}</small></span>
                           </button>
                         ))}

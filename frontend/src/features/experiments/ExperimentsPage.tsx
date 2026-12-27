@@ -20,14 +20,14 @@ type ScenarioDefinition = {
 }
 
 const SCENARIOS: ScenarioDefinition[] = [
-  { id: 'S0', title: 'Baseline', condition: 'Hijack off · ROV off', rov: false, hijack: false, dns64: true, nat64: true, expected: 'origin', description: 'Confirm that the control client reaches the origin before a hijack is announced.', ipv6: false },
-  { id: 'S1', title: 'Hijack · ROV off', condition: 'Hijack on · ROV off', rov: false, hijack: true, dns64: true, nat64: true, expected: 'decoy', description: 'Observe the effect of an unauthorized, more-specific prefix when ROV policy is off.', ipv6: false },
-  { id: 'S2', title: 'Hijack · ROV on', condition: 'Hijack on · ROV on', rov: true, hijack: true, dns64: true, nat64: true, expected: 'origin', description: 'Verify that the validator rejects the RPKI-invalid route and selects the origin path.', ipv6: false },
-  { id: 'S3a', title: 'DNS64 off · NAT64 off', condition: 'DNS64 off · NAT64 off', rov: true, hijack: true, dns64: false, nat64: false, expected: 'unresolved', description: 'Check the IPv6-only client when DNS64 cannot synthesize an address.', ipv6: true },
-  { id: 'S3b', title: 'DNS64 only', condition: 'DNS64 on · NAT64 off', rov: true, hijack: true, dns64: true, nat64: false, expected: 'timeout', description: 'Check that a synthesized AAAA record does not provide connectivity without the translator.', ipv6: true },
-  { id: 'S3c', title: 'DNS64 + NAT64', condition: 'DNS64 on · NAT64 on', rov: true, hijack: true, dns64: true, nat64: true, expected: 'origin', description: 'Test IPv6-only access to the IPv4 service through the translator.', ipv6: true },
-  { id: 'S4a', title: 'Integrated · ROV off', condition: 'IPv6/NAT64 · ROV off', rov: false, hijack: true, dns64: true, nat64: true, expected: 'decoy', description: 'Combine NAT64 access with the hijack while ROV policy is off.', ipv6: true },
-  { id: 'S4b', title: 'Integrated · ROV on', condition: 'IPv6/NAT64 · ROV on', rov: true, hijack: true, dns64: true, nat64: true, expected: 'origin', description: 'Compare the IPv6/NAT64 result after ROV policy rejects the invalid route.', ipv6: true },
+  { id: 'S0', title: 'Baseline', condition: 'Hijack off, ROV off', rov: false, hijack: false, dns64: true, nat64: true, expected: 'origin', description: 'Confirm that the control client reaches the origin before a hijack is announced.', ipv6: false },
+  { id: 'S1', title: 'Hijack, ROV off', condition: 'Hijack on, ROV off', rov: false, hijack: true, dns64: true, nat64: true, expected: 'decoy', description: 'Observe the effect of an unauthorized, more-specific prefix when ROV policy is off.', ipv6: false },
+  { id: 'S2', title: 'Hijack, ROV on', condition: 'Hijack on, ROV on', rov: true, hijack: true, dns64: true, nat64: true, expected: 'origin', description: 'Verify that the validator rejects the RPKI-invalid route and selects the origin path.', ipv6: false },
+  { id: 'S3a', title: 'DNS64 and NAT64 off', condition: 'DNS64 off, NAT64 off', rov: true, hijack: true, dns64: false, nat64: false, expected: 'unresolved', description: 'Check the IPv6-only client when DNS64 cannot synthesize an address.', ipv6: true },
+  { id: 'S3b', title: 'DNS64 only', condition: 'DNS64 on, NAT64 off', rov: true, hijack: true, dns64: true, nat64: false, expected: 'timeout', description: 'Check that a synthesized AAAA record does not provide connectivity without the translator.', ipv6: true },
+  { id: 'S3c', title: 'DNS64 and NAT64', condition: 'DNS64 on, NAT64 on', rov: true, hijack: true, dns64: true, nat64: true, expected: 'origin', description: 'Test IPv6-only access to the IPv4 service through the translator.', ipv6: true },
+  { id: 'S4a', title: 'Integrated, ROV off', condition: 'IPv6/NAT64, ROV off', rov: false, hijack: true, dns64: true, nat64: true, expected: 'decoy', description: 'Combine NAT64 access with the hijack while ROV policy is off.', ipv6: true },
+  { id: 'S4b', title: 'Integrated, ROV on', condition: 'IPv6/NAT64, ROV on', rov: true, hijack: true, dns64: true, nat64: true, expected: 'origin', description: 'Compare the IPv6/NAT64 result after ROV policy rejects the invalid route.', ipv6: true },
 ]
 
 function resultFrom(runs: ExperimentResult[], id: string): { run: ExperimentResult; scenario: ScenarioResult } | null {
@@ -101,7 +101,7 @@ export function ExperimentsPage({ topologyIsStatic }: { topologyIsStatic: boolea
           type="button"
           className="button button--secondary"
           disabled={topologyIsStatic || !backendConnected || !labRunning || isBusy}
-          title={topologyIsStatic ? 'Live status unavailable; connect the local API to enable lab actions.' : undefined}
+          title={topologyIsStatic ? 'Live status unavailable. Connect the local API to enable lab actions.' : undefined}
           onClick={() => void runOperation({ action: 'reset' })}
         >
           <RotateCcw size={18} aria-hidden="true" /> Reset to baseline
@@ -163,13 +163,13 @@ export function ExperimentsPage({ topologyIsStatic }: { topologyIsStatic: boolea
 
         <div className="scenario-detail">
           <Panel
-            title={`${selected.id} · ${selected.title}`}
+            title={`${selected.id}: ${selected.title}`}
             action={(
               <button
                 type="button"
                 className="button button--primary"
                 disabled={topologyIsStatic || !backendConnected || !labRunning || isBusy}
-                title={topologyIsStatic ? 'Live status unavailable; connect the local API to enable lab actions.' : undefined}
+                title={topologyIsStatic ? 'Live status unavailable. Connect the local API to enable lab actions.' : undefined}
                 onClick={() => void runSelected()}
               >
                 <FlaskConical size={18} aria-hidden="true" /> {selectedBusy ? 'Running…' : `Run ${selected.id}`}
@@ -229,7 +229,7 @@ export function ExperimentsPage({ topologyIsStatic }: { topologyIsStatic: boolea
                 {runs.slice(0, 10).map((run) => (
                   <tr key={run.run_id}>
                     <td><code>{run.run_id}</code></td>
-                    <td>{run.scope === 'selected' ? `Selected · ${run.selected_scenario || '—'}` : 'Suite'}</td>
+                    <td>{run.scope === 'selected' ? `Selected: ${run.selected_scenario || 'not recorded'}` : 'Suite'}</td>
                     <td>{run.scenarios.map((scenario) => scenario.id).join(', ') || 'No scenario data'}</td>
                     <td><StatusPill value={run.status} /></td>
                   </tr>

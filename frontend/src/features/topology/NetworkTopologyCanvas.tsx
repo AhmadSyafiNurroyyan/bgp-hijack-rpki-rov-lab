@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import {
   Background,
   BaseEdge,
@@ -6,14 +6,17 @@ import {
   EdgeLabelRenderer,
   Handle,
   MiniMap,
+  Panel as FlowPanel,
   Position,
   ReactFlow,
-  getStraightPath,
+  getSmoothStepPath,
+  useReactFlow,
   type Edge,
   type EdgeProps,
   type Node,
   type NodeProps,
 } from '@xyflow/react'
+import { Maximize, Minimize } from 'lucide-react'
 import type { LabStatus, Topology } from '../../types/api'
 import '@xyflow/react/dist/style.css'
 
@@ -41,24 +44,47 @@ type LabFlowNode = Node<LabNodeData | GroupNodeData>
 type LabFlowEdge = Edge<{ linkType: 'ebgp' | 'rtr' | 'data'; liveStatus: string | null; label: string }>
 
 const GROUP_LAYOUT: Record<string, { x: number; y: number; width: number; height: number }> = {
-  AS65010: { x: 0, y: 20, width: 370, height: 370 },
-  AS65000: { x: 550, y: 20, width: 340, height: 190 },
-  AS65020: { x: 1090, y: 20, width: 450, height: 210 },
-  AS65001: { x: 550, y: 330, width: 630, height: 430 },
-  support: { x: 100, y: 510, width: 270, height: 200 },
+  AS65010: { x: 0, y: 0, width: 326, height: 339 },
+  AS65000: { x: 487, y: 20, width: 301, height: 147 },
+  AS65020: { x: 956, y: 21, width: 430, height: 201 },
+  AS65001: { x: 487, y: 289, width: 560, height: 402 },
+  support: { x: 86, y: 451, width: 244, height: 158 },
 }
 
 const NODE_LAYOUT: Record<string, { x: number; y: number }> = {
-  'router-origin': { x: 190, y: 130 },
-  'web-server-origin': { x: 190, y: 290 },
-  'router-isp': { x: 720, y: 130 },
-  'router-hijacker': { x: 1240, y: 130 },
-  'decoy-target': { x: 1450, y: 130 },
-  'router-validator': { x: 720, y: 450 },
-  'gateway-nat64-dns64': { x: 1050, y: 480 },
-  'client-v6': { x: 660, y: 665 },
-  'client-dualstack': { x: 880, y: 665 },
-  'rpki-server': { x: 235, y: 615 },
+  'router-origin': { x: 170, y: 115 },
+  'web-server-origin': { x: 168, y: 258 },
+  'router-isp': { x: 638, y: 115 },
+  'router-hijacker': { x: 1100, y: 113 },
+  'decoy-target': { x: 1285, y: 113 },
+  'router-validator': { x: 638, y: 396 },
+  'gateway-nat64-dns64': { x: 936, y: 430 },
+  'client-v6': { x: 591, y: 585 },
+  'client-dualstack': { x: 780, y: 585 },
+  'rpki-server': { x: 196, y: 554 },
+}
+
+const NODE_WIDTH = 160
+const NODE_HEIGHT = 92
+const FIT_PADDING = '14%'
+const FIT_PADDING_RATIO = 0.14
+const MAX_FIT_ZOOM = 0.9
+const TOPOLOGY_BOUNDS = Object.values(GROUP_LAYOUT).reduce(
+  (bounds, group) => ({
+    width: Math.max(bounds.width, group.x + group.width),
+    height: Math.max(bounds.height, group.y + group.height),
+  }),
+  { width: 0, height: 0 },
+)
+
+function getMaxFitZoom(canvas: HTMLDivElement | null) {
+  if (!canvas || !canvas.clientWidth || !canvas.clientHeight) return 0.55
+  const availableRatio = 1 - FIT_PADDING_RATIO * 2
+  return Math.max(0.1, Math.min(
+    MAX_FIT_ZOOM,
+    canvas.clientWidth * availableRatio / TOPOLOGY_BOUNDS.width,
+    canvas.clientHeight * availableRatio / TOPOLOGY_BOUNDS.height,
+  ))
 }
 
 function stateByNode(status: LabStatus | null) {
@@ -85,9 +111,116 @@ function EntityNode({ data, selected }: NodeProps<Node<LabNodeData>>) {
       <Handle type="target" position={Position.Right} id="target-right" className="topology-node-handle" />
       <Handle type="target" position={Position.Top} id="target-top" className="topology-node-handle" />
       <Handle type="target" position={Position.Bottom} id="target-bottom" className="topology-node-handle" />
-      <img className="topology-node__icon" src={`/assets/icons/${data.id}.svg`} alt="" draggable={false} />
+      <img className="topology-node__icon" src={`/assets/cisco-icons/${data.id}.svg`} alt="" draggable={false} />
       <strong>{data.label}</strong>
     </div>
+  )
+}
+
+function FullscreenControl({
+  targetRef,
+  onFitZoomChange,
+}: {
+  targetRef: RefObject<HTMLDivElement | null>
+  onFitZoomChange: (zoom: number) => void
+}) {
+  const { fitView } = useReactFlow()
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  const [fullscreenError, setFullscreenError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let firstFrame = 0
+    let secondFrame = 0
+    const fitCanvas = () => {
+      const maxZoom = getMaxFitZoom(targetRef.current)
+      onFitZoomChange(maxZoom)
+      void fitView({ padding: FIT_PADDING, maxZoom })
+    }
+    const scheduleFit = () => {
+      window.cancelAnimationFrame(firstFrame)
+      window.cancelAnimationFrame(secondFrame)
+      firstFrame = window.requestAnimationFrame(() => {
+        secondFrame = window.requestAnimationFrame(fitCanvas)
+      })
+    }
+    const syncFullscreen = () => {
+      setIsFullscreen(document.fullscreenElement === targetRef.current)
+      scheduleFit()
+    }
+    const canvas = targetRef.current
+    const resizeObserver = canvas && typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(scheduleFit)
+      : null
+    if (canvas) resizeObserver?.observe(canvas)
+    window.addEventListener('resize', scheduleFit)
+    scheduleFit()
+    document.addEventListener('fullscreenchange', syncFullscreen)
+    return () => {
+      resizeObserver?.disconnect()
+      window.removeEventListener('resize', scheduleFit)
+      document.removeEventListener('fullscreenchange', syncFullscreen)
+      window.cancelAnimationFrame(firstFrame)
+      window.cancelAnimationFrame(secondFrame)
+    }
+  }, [fitView, onFitZoomChange, targetRef])
+
+  const toggleFullscreen = async () => {
+    const target = targetRef.current
+    if (!target) {
+      setFullscreenError('The topology canvas is not available for fullscreen.')
+      return
+    }
+
+    setFullscreenError(null)
+    if (document.fullscreenElement === target) {
+      if (typeof document.exitFullscreen !== 'function') {
+        setFullscreenError('Fullscreen cannot be closed by this browser. Press Escape to exit.')
+        return
+      }
+      try {
+        await document.exitFullscreen()
+      } catch {
+        setFullscreenError('Could not exit fullscreen. Press Escape or use the browser fullscreen controls.')
+      }
+      return
+    }
+
+    if (document.fullscreenElement) {
+      setFullscreenError('Another element is already fullscreen. Exit it before opening the topology.')
+      return
+    }
+    if (!document.fullscreenEnabled || typeof target.requestFullscreen !== 'function') {
+      setFullscreenError('Fullscreen is not supported in this browser or page context.')
+      return
+    }
+    try {
+      await target.requestFullscreen()
+    } catch {
+      setFullscreenError('Could not enter fullscreen. Check browser permission and try again.')
+    }
+  }
+
+  return (
+    <>
+      <FlowPanel position="top-right" className="topology-fullscreen-panel">
+        <button
+          type="button"
+          className="topology-fullscreen-toggle"
+          aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+          aria-pressed={isFullscreen}
+          title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+          onClick={() => void toggleFullscreen()}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          {isFullscreen ? <Minimize size={16} aria-hidden="true" /> : <Maximize size={16} aria-hidden="true" />}
+        </button>
+      </FlowPanel>
+      {fullscreenError && (
+        <FlowPanel position="bottom-left">
+          <p className="topology-fullscreen-error" role="status">{fullscreenError}</p>
+        </FlowPanel>
+      )}
+    </>
   )
 }
 
@@ -95,13 +228,24 @@ function LinkEdge({
   id,
   sourceX,
   sourceY,
+  sourcePosition,
   targetX,
   targetY,
+  targetPosition,
   data,
 }: EdgeProps<LabFlowEdge>) {
-  const [path, labelX, labelY] = getStraightPath({ sourceX, sourceY, targetX, targetY })
+  const [path, labelX, labelY] = getSmoothStepPath({
+    sourceX,
+    sourceY,
+    sourcePosition,
+    targetX,
+    targetY,
+    targetPosition,
+    borderRadius: 0,
+  })
   const type = data?.linkType || 'data'
-  const statusLabel = data?.liveStatus ? ` · ${data.liveStatus}` : ''
+  const statusLabel = data?.liveStatus ? `: ${data.liveStatus}` : ''
+  const labelOffsetY = type === 'data' && Math.abs(sourceX - targetX) < 1 ? 18 : 0
   return (
     <>
       <BaseEdge
@@ -113,16 +257,14 @@ function LinkEdge({
           strokeDasharray: type === 'rtr' ? '7 5' : undefined,
         }}
       />
-      {type !== 'data' && (
-        <EdgeLabelRenderer>
-          <span
-            className={`topology-edge-label topology-edge-label--${type}`}
-            style={{ transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)` }}
-          >
-            {data?.label || type}{statusLabel}
-          </span>
-        </EdgeLabelRenderer>
-      )}
+      <EdgeLabelRenderer>
+        <span
+          className={`topology-edge-label topology-edge-label--${type}`}
+          style={{ transform: `translate(-50%, -50%) translate(${labelX}px,${labelY + labelOffsetY}px)` }}
+        >
+          {data?.label || type}{statusLabel}
+        </span>
+      </EdgeLabelRenderer>
     </>
   )
 }
@@ -168,7 +310,10 @@ function makeFlowData(topology: Topology, status: LabStatus | null) {
   const nodePosition = (nodeId: string) => {
     const center = absoluteNodeCenter(nodeId)
     const parent = GROUP_LAYOUT[parentByNode.get(nodeId) || '']
-    return { x: center.x - (parent?.x || 0) - 32, y: center.y - (parent?.y || 0) - 32 }
+    return {
+      x: center.x - (parent?.x || 0) - NODE_WIDTH / 2,
+      y: center.y - (parent?.y || 0) - NODE_HEIGHT / 2,
+    }
   }
   const nodes: LabFlowNode[] = topology.nodes.map((node) => ({
     id: node.id,
@@ -238,9 +383,12 @@ export function NetworkTopologyCanvas({
   onNodeSelect,
 }: NetworkTopologyCanvasProps) {
   const flow = useMemo(() => makeFlowData(topology, status), [topology, status])
+  const canvasRef = useRef<HTMLDivElement>(null)
+  const [fitMaxZoom, setFitMaxZoom] = useState(0.55)
 
   return (
     <div
+      ref={canvasRef}
       className={`topology-canvas${decorative ? ' topology-canvas--decorative' : ''}`}
       aria-label={decorative ? undefined : 'Interactive network topology'}
       aria-hidden={decorative || undefined}
@@ -254,7 +402,7 @@ export function NetworkTopologyCanvas({
           onNodeSelect(node.type === 'entity' ? node.id : null)
         }}
         fitView
-        fitViewOptions={{ padding: 0.14, maxZoom: 0.9 }}
+        fitViewOptions={{ padding: FIT_PADDING, maxZoom: fitMaxZoom }}
         minZoom={0.3}
         maxZoom={1.4}
         nodesDraggable={false}
@@ -266,8 +414,9 @@ export function NetworkTopologyCanvas({
         zoomOnScroll={!decorative}
         aria-label={decorative ? undefined : 'Topology nodes and links'}
       >
+        {!decorative && <FullscreenControl targetRef={canvasRef} onFitZoomChange={setFitMaxZoom} />}
         <Background color="var(--grid-dot)" gap={24} size={1} />
-        {!decorative && <Controls showInteractive={false} />}
+        {!decorative && <Controls showInteractive={false} fitViewOptions={{ padding: FIT_PADDING, maxZoom: fitMaxZoom }} />}
         {!decorative && (
           <MiniMap
             pannable

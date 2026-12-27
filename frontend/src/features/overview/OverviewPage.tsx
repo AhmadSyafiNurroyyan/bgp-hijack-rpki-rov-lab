@@ -104,7 +104,7 @@ export function OverviewPage() {
                   {status.value.bgp_peers.state === 'unavailable'
                     ? <strong className="runtime-value runtime-value--unavailable">Unavailable</strong>
                     : <strong className={`runtime-value runtime-value--${status.value.bgp_peers.state === 'partial' ? 'partial' : 'available'}`}>
-                        {establishedSessions} Established{status.value.bgp_peers.state === 'partial' ? ' · Partial' : ''}
+                        {establishedSessions} Established{status.value.bgp_peers.state === 'partial' ? ', partial data' : ''}
                       </strong>}
                 </div>
                 <div className="runtime-detail">

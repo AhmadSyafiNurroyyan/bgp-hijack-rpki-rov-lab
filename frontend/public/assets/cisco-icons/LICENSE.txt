@@ -1,0 +1,2 @@
+Icons: Cisco network topology shapes, converted from the draw.io v24.7.5 stencils (stencils/cisco, https://github.com/jgraph/drawio).
+The icon designs belong to Cisco. Use them unaltered in network diagrams.
