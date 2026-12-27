@@ -13,26 +13,26 @@ This document focuses on the topology design, node roles, addressing, eBGP relat
 
 %%{init: {"flowchart": {"curve": "linear"}}}%%
 flowchart LR
-    subgraph ORIGIN["AS Origin · AS65010"]
+    subgraph ORIGIN["Origin AS, AS65010"]
         direction TB
-        R_ORG(["<b>Router Origin</b><br/>FRR · eBGP"])
+        R_ORG(["<b>Router Origin</b><br/>FRR router, eBGP"])
         WEB["<b>Web Server Origin</b><br/>IPv4: 203.0.113.10/24"]
     end
 
-    subgraph ISP["ISP Transit · AS65000"]
+    subgraph ISP["ISP Transit, AS65000"]
         direction TB
-        R_ISP(["<b>Router ISP</b><br/>FRR · eBGP"])
+        R_ISP(["<b>Router ISP</b><br/>FRR router, eBGP"])
     end
 
-    subgraph HIJACK["AS Hijacker · AS65020"]
+    subgraph HIJACK["Hijacker AS, AS65020"]
         direction TB
-        R_HJ(["<b>Router Hijacker</b><br/>FRR · eBGP"])
+        R_HJ(["<b>Router Hijacker</b><br/>FRR router, eBGP"])
         DECOY["<b>Decoy Target</b><br/>IPv4: 203.0.113.10/25"]
     end
 
-    subgraph VAL["AS Validator · AS65001"]
+    subgraph VAL["Validator AS, AS65001"]
         direction TB
-        R_VAL(["<b>Router Validator</b><br/>FRR · eBGP + RPKI ROV"])
+        R_VAL(["<b>Router Validator</b><br/>FRR router, eBGP, RPKI ROV"])
         GW["<b>Gateway Tayga NAT64 + Unbound DNS64</b>"]
         C6["<b>Client-v6</b>"]
         CDS["<b>DualStack Client</b>"]
@@ -40,8 +40,8 @@ flowchart LR
 
     RPKI[("<b>Routinator</b><br/>192.0.2.1/30")]
 
-    R_ORG ---|"eBGP 198.51.100.0/30 · adv 203.0.113.0/24"| R_ISP
-    R_ISP ---|"eBGP 198.51.100.4/30 · adv 203.0.113.0/25"| R_HJ
+    R_ORG ---|"eBGP link 198.51.100.0/30, announces 203.0.113.0/24"| R_ISP
+    R_ISP ---|"eBGP link 198.51.100.4/30, announces 203.0.113.0/25"| R_HJ
     R_ISP ---|"eBGP 198.51.100.8/30"| R_VAL
     R_ORG ---|"eBGP peering 198.51.100.12/30"| R_VAL
     RPKI ---|"RTR TCP 3323"| R_VAL

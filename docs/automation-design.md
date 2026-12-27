@@ -15,14 +15,14 @@ The pipeline is designed to:
 
 | Required Data | Source/Command | Node |
 |---|---|---|
-| BGP session status | `vtysh -c "show bgp summary json"` | All router |
-| `/24` and `/25` routes in the BGP RIB | `show bgp ipv4 unicast <prefix>` dan varian JSON bila didukung | `router-validator` |
+| BGP session status | `vtysh -c "show bgp summary json"` | All routers |
+| `/24` and `/25` routes in the BGP RIB | `show bgp ipv4 unicast <prefix>` and the JSON equivalent, if supported | `router-validator` |
 | Route used for forwarding | `show ip route 203.0.113.10 json` | `router-validator`, `router-origin` |
-| Server handling the request | `curl` ke `203.0.113.10`; klasifikasi body | `client-dualstack` |
-| DNS64 resolution | `dig AAAA web.lab.test` ke resolver yang ditentukan | `client-v6` |
-| End-to-end NAT64 connectivity | `curl` IPv6 ke `web.lab.test` | `client-v6` | 
+| Server handling the request | `curl` to `203.0.113.10`, inspect the response body | `client-dualstack` |
+| DNS64 resolution | `dig AAAA web.lab.test` against the configured resolver | `client-v6` |
+| End-to-end NAT64 connectivity | IPv6 `curl` to `web.lab.test` | `client-v6` |
 | RPKI cache status | `show rpki cache-connection` | `router-validator` |
-| Packet-level evidence | `tcpdump` pada interface menuju ISP dan Origin | `router-validator`
+| Packet-level evidence | `tcpdump` on the interface toward the ISP and Origin | `router-validator`
 
 ## 3. Pipeline Workflow
 

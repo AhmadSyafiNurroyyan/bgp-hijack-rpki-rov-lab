@@ -901,10 +901,12 @@ import json, pathlib, pytest
 P = pathlib.Path("results/latest.json")
 @pytest.fixture(scope="session")
 def results():
-    assert P.exists(), "results/latest.json tidak ada"
+    assert P.exists(), "results/latest.json does not exist"
     return json.loads(P.read_text())
 def sc(r, i):
-    m = [s for s in r["scenarios"] if s["id"] == i]; assert len(m) == 1, f"harus ada tepat satu {i}"; return m[0]
+    matches = [scenario for scenario in r["scenarios"] if scenario["id"] == i]
+    assert len(matches) == 1, f"expected exactly one scenario with id {i}"
+    return matches[0]
 def test_run_completed(results): assert results["status"] == "passed", results["errors"]
 def test_baseline_origin(results): assert sc(results,"S0")["observed_served_by"] == "origin"
 def test_rov_off_decoy(results): assert sc(results,"S1")["observed_served_by"] == "decoy"
