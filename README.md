@@ -64,12 +64,12 @@ The `/25` announcement is deliberately specific to this simulation. It is not a 
 
 The dashboard is the operational and educational interface for this lab. It covers the live topology, lab lifecycle, experiment runs, result evidence, and implementation guidance.
 
-| Overview | Lab Control |
-| :---: | :---: |
+|                                         Overview                                         |                                          Lab Control                                          |
+| :--------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------: |
 | <img src="docs/assets/dashboard/overview.PNG" width="440" alt="Dashboard overview page"> | <img src="docs/assets/dashboard/labcontrol.PNG" width="440" alt="Lab control dashboard page"> |
 
-| Topology | Lab Experiments |
-| :---: | :---: |
+|                                                  Topology                                                   |                                            Lab Experiments                                            |
+| :---------------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------------------------------: |
 | <img src="docs/assets/dashboard/topology-canvas.png" width="440" alt="Interactive network topology canvas"> | <img src="docs/assets/dashboard/labexperiments.PNG" width="440" alt="Lab experiments dashboard page"> |
 
 <p align="center">
