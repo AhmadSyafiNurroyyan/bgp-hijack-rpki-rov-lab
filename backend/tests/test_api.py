@@ -195,8 +195,8 @@ def test_topology_contains_ten_nodes_and_distinguishes_rtr():
     assert next(node for node in topology["nodes"] if node["id"] == "rpki-server")["asn"] is None
 
 
-def test_results_api_returns_explicit_empty_state_when_results_are_missing():
-    client, _ = make_client()
+def test_results_api_returns_explicit_empty_state_when_results_are_missing(tmp_path):
+    client, _ = make_client(project_root=tmp_path)
     result = client.get("/api/results/latest")
     assert result.status_code == 200
     assert result.json()["available"] is False

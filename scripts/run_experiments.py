@@ -70,7 +70,7 @@ def write_selected_result(out):
     history.mkdir(exist_ok=True)
     (history / f"{out['run_id']}.json").write_text(json.dumps(out, indent=2))
     if SESSION_ID:
-        files = sorted(history.glob("*.json"), key=lambda path: path.stat().st_mtime_ns, reverse=True)
+        files = sorted(history.glob("*.json"), key=lambda path: path.stem, reverse=True)
         for path in files[MAX_SESSION_RUNS:]:
             path.unlink()
 
@@ -93,7 +93,7 @@ def prepare_scenario(spec):
     if spec["rov"]:
         wait_until(rtr_up, what="RTR + VRP before running an ROV scenario")
     set_rov(spec["rov"])
-    hijack(spec["hijack"])
+    hijack(spec["hijack"], spec["rov"])
     set_dns64(spec["dns64"])
     set_tayga(spec["nat64"])
     return save_lab_state(
@@ -240,7 +240,7 @@ def set_rov(on):
         "-c","conf t","-c","router bgp 65001","-c","address-family ipv4 unicast",
         "-c",f"neighbor 198.51.100.9 route-map FROM-ISP-{s} in","-c",f"neighbor 198.51.100.14 route-map FROM-PEER-{s} in",
         "-c","end","-c","clear bgp ipv4 unicast * soft in")
-def hijack(on):
+def hijack(on, rov=None):
     run("router-hijacker","vtysh",*(["-N","hijacker"] if MODE=="netns" else []),"-c","conf t","-c","router bgp 65020",
         "-c","address-family ipv4 unicast","-c",("" if on else "no ")+"network 203.0.113.0/25","-c","end",
         check=on)  # "no network" fails when the statement does not exist yet (clean deploy): that is fine
@@ -250,10 +250,18 @@ def hijack(on):
         what=f"hijack {'enabled' if on else 'disabled'}",
     )
     if on:
-        wait_until(
-            lambda: "65020" in vt("router-validator", "show bgp ipv4 unicast 203.0.113.0/25"),
-            what="hijack propagation to validator",
-        )
+        if rov is None:
+            rov = current_lab_state()["components"].get("rov")
+        if rov:
+            wait_until(
+                lambda: "65020" not in vt("router-validator", "show bgp ipv4 unicast 203.0.113.0/25"),
+                what="hijack rejection by ROV validator",
+            )
+        else:
+            wait_until(
+                lambda: "65020" in vt("router-validator", "show bgp ipv4 unicast 203.0.113.0/25"),
+                what="hijack propagation to validator",
+            )
     else:
         wait_until(
             lambda: "65020" not in vt("router-validator", "show bgp ipv4 unicast 203.0.113.0/25"),
